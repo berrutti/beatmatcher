@@ -76,7 +76,7 @@ struct SendTap {
 impl AudioUnit for SendTap {
     fn set_param(&mut self, param: &str, value: f32) {
         if param == "amount" {
-            self.amount = value.clamp(0.0, 1.0);
+            self.amount = value;
             self.gain.set(self.amount);
         }
     }

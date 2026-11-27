@@ -65,7 +65,7 @@ pub struct StripSim {
 impl StripSim {
     /// What the session set this address to, or `None` when it never touched it.
     pub fn param(&self, slot: &str, param: &str) -> Option<f32> {
-        self.params.get(&format!("{slot}/{param}")).copied()
+        self.params.get(&crate::param_key(slot, param)).copied()
     }
 }
 
@@ -411,14 +411,14 @@ pub fn sim_apply_event(
                     .entry(deck.to_string())
                     .or_default()
                     .params
-                    .insert(format!("{slot}/{param}"), value as f32);
+                    .insert(crate::param_key(slot, param), value as f32);
             }
             (None, "gain", "gain") => state.master_gain = value as f32,
             (None, "xfader", "position") => state.xfader_position = value as f32,
             (None, _, _) => {
                 state
                     .master_params
-                    .insert(format!("{slot}/{param}"), value as f32);
+                    .insert(crate::param_key(slot, param), value as f32);
             }
         },
         SessionCommand::SetBeatGrid {

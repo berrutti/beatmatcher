@@ -182,14 +182,8 @@ impl Mixer {
     }
 
     fn update_master(&mut self, change: impl FnOnce(&mut crate::audio::MasterSettings) -> bool) {
-        let before = self.master;
-        if !change(&mut self.master) {
-            return;
-        }
-        if self.master.strips != before.strips {
-            crate::audio::apply_to_strips(&self.strips, &self.master.strips);
-        }
-        if self.master.reverb != before.reverb {
+        let reverb_before = self.master.reverb;
+        if self.master.update(&self.strips, change) && self.master.reverb != reverb_before {
             self.master.reverb.apply_to(&mut self.reverb);
         }
     }
@@ -587,7 +581,7 @@ mod golden {
     // Touches every mixer param so the golden covers the whole strip.
     fn session_json(source: &str) -> String {
         format!(
-            r#"{{"version":2,"mixer":{{"id":"classic-4band","hash":"4a8d9895950238aa"}},"events":[
+            r#"{{"version":2,"mixer":{{"id":"classic-4band","hash":"823fb357f66694bc"}},"events":[
 {{"elapsed_ms":0,"type":"recording_start","buffer_size_frames":512}},
 {{"elapsed_ms":0,"type":"load_track","deck":"A","path":"{source}"}},
 {{"elapsed_ms":0,"type":"set_param","deck":"A","slot":"fader","param":"gain","value":0.9}},
@@ -813,7 +807,7 @@ mod ordering {
 
     #[test]
     fn a_stop_and_a_play_on_one_frame_order_the_way_the_editor_orders_them() {
-        let json = r#"{"version":2,"mixer":{"id":"classic-4band","hash":"4a8d9895950238aa"},"events":[
+        let json = r#"{"version":2,"mixer":{"id":"classic-4band","hash":"823fb357f66694bc"},"events":[
             {"elapsed_ms":1000.0,"frame":44100,"type":"play","deck":"A"},
             {"elapsed_ms":1000.0,"frame":44100,"type":"stop","deck":"A"}
         ]}"#;
@@ -822,7 +816,7 @@ mod ordering {
 
     #[test]
     fn a_snapshot_still_leads_its_frame() {
-        let json = r#"{"version":2,"mixer":{"id":"classic-4band","hash":"4a8d9895950238aa"},"events":[
+        let json = r#"{"version":2,"mixer":{"id":"classic-4band","hash":"823fb357f66694bc"},"events":[
             {"elapsed_ms":0.0,"frame":0,"type":"play","deck":"A"},
             {"elapsed_ms":0.0,"frame":0,"type":"deck_snapshot","deck":"A","path":"x"}
         ]}"#;
@@ -993,7 +987,7 @@ mod param_addressing {
     use super::*;
 
     fn render(events: &str) -> Vec<f32> {
-        let json = format!(r#"{{"version":2,"mixer":{{"id":"classic-4band","hash":"4a8d9895950238aa"}},"events":[{events}]}}"#)
+        let json = format!(r#"{{"version":2,"mixer":{{"id":"classic-4band","hash":"823fb357f66694bc"}},"events":[{events}]}}"#)
             .replace("__SOURCE__", &source_wav_path());
         let session: SessionFile = serde_json::from_str(&json).expect("parse session");
         render_session(
@@ -1137,7 +1131,7 @@ mod master_limiter {
     // gain, drives the mix past full scale.
     fn loud_session() -> SessionFile {
         let json =
-            r#"{"version":2,"mixer":{"id":"classic-4band","hash":"4a8d9895950238aa"},"events":[
+            r#"{"version":2,"mixer":{"id":"classic-4band","hash":"823fb357f66694bc"},"events":[
 {"elapsed_ms":0,"type":"recording_start","buffer_size_frames":512},
 {"elapsed_ms":0,"type":"load_track","deck":"A","path":"__SOURCE__"},
 {"elapsed_ms":0,"type":"set_param","slot":"gain","param":"gain","value":1.0},
@@ -1221,7 +1215,7 @@ mod recorded_limiter {
 
     fn session_with(stamp: &str) -> SessionFile {
         let json = format!(
-            r#"{{"version":2,"mixer":{{"id":"classic-4band","hash":"4a8d9895950238aa"}},"events":[{{"elapsed_ms":0,"type":"recording_start"{stamp}}}]}}"#
+            r#"{{"version":2,"mixer":{{"id":"classic-4band","hash":"823fb357f66694bc"}},"events":[{{"elapsed_ms":0,"type":"recording_start"{stamp}}}]}}"#
         );
         serde_json::from_str(&json).expect("parse session")
     }
@@ -1258,7 +1252,7 @@ mod warm_up {
 
     fn render_snapshot_mid_play() -> Vec<f32> {
         let json = format!(
-            r#"{{"version":2,"mixer":{{"id":"classic-4band","hash":"4a8d9895950238aa"}},"events":[
+            r#"{{"version":2,"mixer":{{"id":"classic-4band","hash":"823fb357f66694bc"}},"events":[
 {{"elapsed_ms":0,"type":"recording_start","buffer_size_frames":128,"sample_rate":{SAMPLE_RATE}}},
 {{"elapsed_ms":0,"type":"set_param","deck":"A","slot":"filter","param":"value","value":-0.9}},
 {{"elapsed_ms":0,"type":"set_param","deck":"A","slot":"filter","param":"active","value":1}},
@@ -1280,7 +1274,7 @@ mod warm_up {
 
     fn render_sending_mid_play(send_amount: u8) -> Vec<f32> {
         let json = format!(
-            r#"{{"version":2,"mixer":{{"id":"classic-4band","hash":"4a8d9895950238aa"}},"events":[
+            r#"{{"version":2,"mixer":{{"id":"classic-4band","hash":"823fb357f66694bc"}},"events":[
 {{"elapsed_ms":0,"type":"recording_start","buffer_size_frames":128,"sample_rate":{SAMPLE_RATE}}},
 {{"elapsed_ms":0,"type":"set_param","slot":"reverb","param":"tail","value":3000}},
 {{"elapsed_ms":0,"type":"set_param","deck":"A","slot":"send","param":"amount","value":{send_amount}}},
@@ -1303,7 +1297,7 @@ mod warm_up {
     #[test]
     fn a_sending_deck_near_the_top_of_its_track_resumes_where_it_was() {
         let json = format!(
-            r#"{{"version":2,"mixer":{{"id":"classic-4band","hash":"4a8d9895950238aa"}},"events":[
+            r#"{{"version":2,"mixer":{{"id":"classic-4band","hash":"823fb357f66694bc"}},"events":[
 {{"elapsed_ms":0,"type":"recording_start","buffer_size_frames":128,"sample_rate":{SAMPLE_RATE}}},
 {{"elapsed_ms":0,"type":"set_param","slot":"reverb","param":"tail","value":10000}},
 {{"elapsed_ms":0,"type":"set_param","deck":"A","slot":"send","param":"amount","value":1}},
@@ -1419,7 +1413,7 @@ mod recorded_frame {
             None => String::new(),
         };
         let json = format!(
-            r#"{{"version":2,"mixer":{{"id":"classic-4band","hash":"4a8d9895950238aa"}},"events":[
+            r#"{{"version":2,"mixer":{{"id":"classic-4band","hash":"823fb357f66694bc"}},"events":[
 {{"elapsed_ms":0,"type":"recording_start","buffer_size_frames":{buffer_size_frames}}},
 {{"elapsed_ms":0,"type":"load_track","deck":"A","path":"__SOURCE__"}},
 {{"elapsed_ms":50,"type":"play","deck":"A"{stamp}}},
@@ -1477,7 +1471,7 @@ mod jog {
 
     fn render_with(jog: &str) -> Vec<f32> {
         let json = format!(
-            r#"{{"version":2,"mixer":{{"id":"classic-4band","hash":"4a8d9895950238aa"}},"events":[
+            r#"{{"version":2,"mixer":{{"id":"classic-4band","hash":"823fb357f66694bc"}},"events":[
 {{"elapsed_ms":0,"type":"recording_start","buffer_size_frames":512}},
 {{"elapsed_ms":0,"type":"load_track","deck":"A","path":"__SOURCE__"}},
 {{"elapsed_ms":50,"type":"play","deck":"A"}}{jog},
@@ -1535,7 +1529,7 @@ mod jog_block_size {
 
     fn render_at_buffer(buffer_size_frames: u32) -> Vec<f32> {
         let json = format!(
-            r#"{{"version":2,"mixer":{{"id":"classic-4band","hash":"4a8d9895950238aa"}},"events":[
+            r#"{{"version":2,"mixer":{{"id":"classic-4band","hash":"823fb357f66694bc"}},"events":[
 {{"elapsed_ms":0,"type":"recording_start","buffer_size_frames":{buffer_size_frames}}},
 {{"elapsed_ms":0,"type":"load_track","deck":"A","path":"__SOURCE__"}},
 {{"elapsed_ms":50,"type":"play","deck":"A"}},
@@ -1773,7 +1767,7 @@ mod recorded_sample_rate {
 
     fn render_recorded_at(recorded_rate: u32, play_frame: u64) -> Vec<f32> {
         let json = format!(
-            r#"{{"version":2,"mixer":{{"id":"classic-4band","hash":"4a8d9895950238aa"}},"events":[
+            r#"{{"version":2,"mixer":{{"id":"classic-4band","hash":"823fb357f66694bc"}},"events":[
 {{"elapsed_ms":0,"frame":0,"type":"recording_start","buffer_size_frames":512,"sample_rate":{recorded_rate}}},
 {{"elapsed_ms":0,"frame":0,"type":"load_track","deck":"A","path":"__SOURCE__"}},
 {{"elapsed_ms":1000,"frame":{play_frame},"type":"play","deck":"A"}},

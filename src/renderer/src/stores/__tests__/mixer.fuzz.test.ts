@@ -30,8 +30,8 @@ vi.mock('@renderer/stores/settings', () => ({
   })
 }));
 
-import { useMixerStore, paramKey } from '../mixer';
-import { mixerParams } from '@renderer/utils/sessionCore';
+import { useMixerStore } from '../mixer';
+import { mixerParams, paramKey } from '@renderer/utils/sessionCore';
 import { LIVE_MIXER_ID } from '@renderer/stores/settings';
 import { invoke } from '@tauri-apps/api/core';
 import type { DeckId } from '@renderer/utils/types';

@@ -12,3 +12,14 @@ export function targetIndexAt(
   const index = Math.round(rowTop / rowHeight);
   return Math.min(Math.max(index, 0), Math.max(rowCount - 1, 0));
 }
+
+export function insertIndexAt(
+  clientY: number,
+  firstRowTop: number,
+  rowHeight: number,
+  rowCount: number
+): number {
+  if (rowHeight <= 0) return rowCount;
+  const index = Math.round((clientY - firstRowTop) / rowHeight);
+  return Math.min(Math.max(index, 0), rowCount);
+}

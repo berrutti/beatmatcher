@@ -37,7 +37,6 @@ import type {
   LoadedSpan,
   DeckLanes,
   MasterLanes,
-  MasterLaneKey,
   EditableLaneKey,
   LanePoint,
   FilterActiveSpan
@@ -383,8 +382,8 @@ export function masterChromeItem(
   top: number,
   height: number,
   sublanes: MasterSublane[],
-  laneLabel: (key: MasterLaneKey) => string,
-  openLane: MasterLaneKey | null
+  laneLabel: (key: EditableLaneKey) => string,
+  openLane: EditableLaneKey | null
 ): SceneItem {
   return {
     bounds: (viewContext) => ({ x: 0, y: top, w: viewContext.canvasW, h: height }),
@@ -411,7 +410,7 @@ export function masterLaneItem(
   lanes: MasterLanes,
   highlight: { startMs: number; endMs: number } | null = null
 ): SceneItem {
-  const points = lane.key === 'xfader' ? lanes.xfader : lanes.gain;
+  const points = lanes.params[lane.key] ?? [];
   return {
     bounds: (viewContext) => trackRect(viewContext, lane.top, lane.height),
     draw: (ctx, viewContext) =>

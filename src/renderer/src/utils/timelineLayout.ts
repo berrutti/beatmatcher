@@ -1,9 +1,9 @@
 import type { Clip, TransportBlock, WaveSegment } from '@renderer/utils/types';
 import type { DeckId } from '@renderer/utils/types';
 import { ROW_H, type RowLayout, type SublaneLayout } from './timelineDraw';
-import type { DeckLaneKey } from '@renderer/utils/types';
+import type { EditableLaneKey } from '@renderer/utils/types';
 
-export type LaneHeight = { key: DeckLaneKey; height: number };
+export type LaneHeight = { key: EditableLaneKey; height: number };
 
 // Lays a run of lanes end to end from `top`. Shared by the deck rows and the
 // master row, which stack the same way and differ only in what precedes them.

@@ -64,7 +64,7 @@ Every mixer parameter is one `set_param` event addressed as **deck / slot / para
 | `gain`   | `gain`                                | master | 0-1, master output level                      |
 | `xfader` | `position`                            | master | -1 to +1, -1 full A, +1 full B                |
 | `filter` | `resonance`                           | master | Q, 0.71 to 5, every channel's filter          |
-| `reverb` | `tail`                                | master | ms, 200 to 10000, time to fall 60 dB          |
+| `reverb` | `tail`                                | master | ms, 100 to 10000, time to fall 60 dB          |
 
 ```json
 { "elapsed_ms": 4200.0, "type": "set_param", "deck": "A", "slot": "eq", "param": "low", "value": -6.0 }

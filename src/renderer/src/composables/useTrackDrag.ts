@@ -110,7 +110,14 @@ function deckElementAtPoint(clientX: number, clientY: number): HTMLElement | nul
   return deckEl instanceof HTMLElement ? deckEl : null;
 }
 
-export function startTrackDrag(store: DragStore, event: PointerEvent, path: string) {
+export type TrackDrop = (clientX: number, clientY: number) => HTMLElement | null;
+
+export function startTrackDrag(
+  store: DragStore,
+  event: PointerEvent,
+  path: string,
+  dropOutsideDecks?: TrackDrop
+) {
   if (event.button !== 0) return;
   if (!(event.target instanceof HTMLElement) || event.target.closest('button')) return;
   // A sustained press-and-move is WebKit's own text-selection gesture, which
@@ -176,7 +183,15 @@ export function startTrackDrag(store: DragStore, event: PointerEvent, path: stri
     // Offered before the ghost is released, because whether a deck took it is
     // what decides where the ghost goes.
     const accepted = active && deckId !== undefined && offerToDeck(path, deckId);
-    finishDrag(accepted ? deckEl : null);
+    if (accepted) {
+      finishDrag(deckEl);
+      return;
+    }
+    const landOn =
+      active && deckEl === null && dropOutsideDecks
+        ? dropOutsideDecks(event.clientX, event.clientY)
+        : null;
+    finishDrag(landOn);
   }
 
   function onCancel() {

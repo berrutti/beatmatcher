@@ -1,10 +1,10 @@
 <template>
-  <div class="search-wrap" :class="{ 'search-wrap--full': fullWidth }">
+  <div class="search-wrap">
     <input
       :value="modelValue"
       class="search__input"
       type="text"
-      :placeholder="placeholder ?? $t('search.placeholder')"
+      :placeholder="$t('search.placeholder')"
       spellcheck="false"
       @input="emit('update:modelValue', ($event.target as HTMLInputElement).value)"
       @pointerdown="onPointerDown"
@@ -24,10 +24,8 @@
 <script setup lang="ts">
 import { useCollectionStore } from '@renderer/stores/collection';
 
-const { modelValue, fullWidth = false } = defineProps<{
+const { modelValue } = defineProps<{
   modelValue: string;
-  fullWidth?: boolean;
-  placeholder?: string;
 }>();
 
 const emit = defineEmits<{
@@ -48,11 +46,6 @@ function onPointerDown(e: PointerEvent) {
   align-items: center;
 }
 
-.search-wrap--full {
-  padding: 6px 1em;
-  border-bottom: 1px solid var(--color-border);
-}
-
 .search__input {
   background: transparent;
   border: 1px solid var(--color-border);
@@ -64,10 +57,6 @@ function onPointerDown(e: PointerEvent) {
   border-radius: 3px;
   outline: none;
   width: 8em;
-}
-
-.search-wrap--full .search__input {
-  width: 100%;
 }
 
 .search__input::placeholder {
@@ -91,10 +80,6 @@ function onPointerDown(e: PointerEvent) {
   padding: 0;
   line-height: 1;
   opacity: 0.6;
-}
-
-.search-wrap--full .search__clear {
-  right: calc(1em + 0.3em);
 }
 
 .search__clear:hover {

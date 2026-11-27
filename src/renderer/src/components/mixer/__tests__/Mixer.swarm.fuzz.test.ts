@@ -35,7 +35,8 @@ vi.mock('@renderer/stores/settings', () => ({
 }));
 
 import Mixer from '@renderer/components/mixer/Mixer.vue';
-import { useMixerStore, FADER_GAIN } from '@renderer/stores/mixer';
+import { useMixerStore } from '@renderer/stores/mixer';
+import { FADER_GAIN } from '@renderer/utils/sessionCore';
 import { DECKS_DISPOSITION } from '@renderer/stores/decks';
 import type { DeckId } from '@renderer/utils/types';
 

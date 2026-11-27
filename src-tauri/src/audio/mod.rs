@@ -25,7 +25,7 @@ pub use io::{
     decode_audio, decode_audio_streaming, read_cover_art, read_tags, resample_linear,
     resample_packets, DecodedPacket,
 };
-pub(crate) use master::{apply_to_strips, MasterSettings};
+pub(crate) use master::MasterSettings;
 pub(crate) use session_apply::{apply_deck_command, LoadedSamples};
 pub use stream::MasterMonitor;
 pub(crate) use stream::DEFAULT_MASTER_GAIN;
@@ -341,18 +341,10 @@ impl AppAudio {
         });
     }
 
+    // Pushed while the settings are still locked, so two writers cannot leave the strips
+    // on the older of their values.
     fn update_master(&self, change: impl FnOnce(&mut MasterSettings) -> bool) -> bool {
-        let mut master = self.monitor.master.locked();
-        let strips_before = master.strips;
-        if !change(&mut master) {
-            return false;
-        }
-        // Pushed while the settings are still locked, so two writers cannot leave the strips
-        // on the older of their values.
-        if master.strips != strips_before {
-            apply_to_strips(&self.strips, &master.strips);
-        }
-        true
+        self.monitor.master.locked().update(&self.strips, change)
     }
 
     fn strip_values(&self, manifest: &session_core::MixerManifest) -> Vec<StripValue> {

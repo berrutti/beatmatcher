@@ -114,7 +114,7 @@ describe('drag detection across a full mousedown/move/up/click sequence', () => 
     const { gestures, intents } = gestureHarness({
       target: 'laneSeparator',
       deck: 'A',
-      data: 'filter'
+      data: 'filter/value'
     });
     gestures.onMouseDown(mouseAt(400, 100), RECT);
     gestures.onMouseMove(mouseAt(400, 160), RECT);
@@ -365,12 +365,7 @@ describe('clicking an active filter span selects it', () => {
   function lanesWithSpan(): Record<string, DeckLanes> {
     return {
       A: {
-        gain: [],
-        eqLow: [],
-        eqLowMid: [],
-        eqHighMid: [],
-        eqHigh: [],
-        filter: [],
+        params: { 'filter/value': [] },
         rate: [],
         rateMin: 0.9,
         rateMax: 1.1,
@@ -381,7 +376,7 @@ describe('clicking an active filter span selects it', () => {
 
   it('selects from anywhere inside the span, not only its grab bar', () => {
     const { gestures, intents } = gestureHarness(
-      { target: 'lane', deck: 'A', part: 'filter', data: { top: 0, height: 60 } },
+      { target: 'lane', deck: 'A', part: 'filter/value', data: { top: 0, height: 60 } },
       [],
       { start: 0, duration: 1000 },
       lanesWithSpan()
@@ -393,7 +388,7 @@ describe('clicking an active filter span selects it', () => {
 
   it('clears the selection when the click lands outside every span', () => {
     const { gestures, intents } = gestureHarness(
-      { target: 'lane', deck: 'A', part: 'filter', data: { top: 0, height: 60 } },
+      { target: 'lane', deck: 'A', part: 'filter/value', data: { top: 0, height: 60 } },
       [],
       { start: 0, duration: 1000 },
       lanesWithSpan()
@@ -405,7 +400,7 @@ describe('clicking an active filter span selects it', () => {
 
   it('leaves another lane alone', () => {
     const { gestures, intents } = gestureHarness(
-      { target: 'lane', deck: 'A', part: 'gain', data: { top: 0, height: 60 } },
+      { target: 'lane', deck: 'A', part: 'fader/gain', data: { top: 0, height: 60 } },
       [],
       { start: 0, duration: 1000 },
       lanesWithSpan()
@@ -430,7 +425,7 @@ describe('the right button belongs to the lane, not its chrome', () => {
 
   it('opens no menu from a separator', () => {
     for (const target of ['laneSeparator', 'waveformSeparator'] as const) {
-      const { gestures, intents } = gestureHarness({ target, deck: 'A', data: 'filter' });
+      const { gestures, intents } = gestureHarness({ target, deck: 'A', data: 'filter/value' });
       gestures.onContextMenu(rightClick(400, 120), RECT);
       expect(intents, target).toEqual([]);
     }
@@ -440,7 +435,7 @@ describe('the right button belongs to the lane, not its chrome', () => {
     const { gestures, intents } = gestureHarness({
       target: 'lane',
       deck: 'A',
-      part: 'filter',
+      part: 'filter/value',
       data: { top: 0, height: 60 }
     });
     gestures.onContextMenu(rightClick(400, 30), RECT);
@@ -454,7 +449,7 @@ describe('the master row has lanes of its own', () => {
     const { gestures, intents } = gestureHarness({
       target: 'lane',
       deck: 'master',
-      part: 'masterGain',
+      part: 'gain/gain',
       data: { top: 0, height: 30 }
     });
     gestures.onContextMenu({ clientX: 400, clientY: 20, button: 2 } as MouseEvent, RECT);
@@ -462,6 +457,6 @@ describe('the master row has lanes of its own', () => {
     const [intent] = intents;
     expect(intent).toMatchObject({ type: 'menu.deck', deck: 'master' });
     if (intent.type !== 'menu.deck') throw new Error('wrong intent');
-    expect(intent.lane?.key).toBe('masterGain');
+    expect(intent.lane?.key).toBe('gain/gain');
   });
 });

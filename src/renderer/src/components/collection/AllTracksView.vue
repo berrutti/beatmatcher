@@ -9,7 +9,7 @@
       {{ $t('browser.dropHint') }}
     </div>
     <div v-else-if="sortedTracks.length === 0" class="collection__empty">
-      {{ $t('browser.noResults') }}
+      {{ emptyMessage ?? $t('browser.noResults') }}
     </div>
     <Table v-else :on-header-contextmenu="onHeaderContextmenu" :thead-ref="setSortBarEl">
       <template #colgroup>
@@ -52,7 +52,7 @@
           }
         ]"
         @pointerdown="onItemPointerDown($event, track)"
-        @dblclick="onTrackDblClick(track)"
+        @dblclick="track.path && loadToBestDeck(track.path)"
         @contextmenu.prevent="contextMenuEl?.open($event, track.id)"
       >
         <td
@@ -100,13 +100,15 @@
           </div>
         </td>
         <td class="collection__td collection__td--remove">
-          <button
-            class="collection__item-remove"
-            tabindex="-1"
-            @click.stop="pendingRemoveTrackId = track.id"
-          >
-            ✕
-          </button>
+          <slot name="row-action" :track="track">
+            <button
+              class="collection__item-remove"
+              tabindex="-1"
+              @click.stop="pendingRemoveTrackId = track.id"
+            >
+              ✕
+            </button>
+          </slot>
         </td>
         <td class="collection__td"></td>
       </tr>
@@ -146,8 +148,6 @@ import {
   type ColumnField,
   type MetadataField
 } from '@renderer/stores/collection';
-import { useDecksStore } from '@renderer/stores/decks';
-import { useAppModeStore } from '@renderer/stores/appMode';
 import { useMixerStore } from '@renderer/stores/mixer';
 import { useElementSize } from '@renderer/composables/useElementSize';
 import {
@@ -162,8 +162,9 @@ import { useBpmModal } from '@renderer/composables/useBpmModal';
 import { useRowCursor } from '@renderer/composables/useRowCursor';
 import { useColumnVisibilityMenuTrigger } from '@renderer/composables/useColumnVisibilityMenuTrigger';
 import { displayName, formatAddedDate } from '@renderer/utils/trackDisplay';
-import { loadToDeck } from '@renderer/utils/deckDrop';
 import { useDeckButtons } from '@renderer/composables/useDeckButtons';
+import { visibleRowWindow, TRACK_ROW_HEIGHT } from '@renderer/utils/rowWindow';
+import { useLoadToBestDeck } from '@renderer/composables/useLoadToBestDeck';
 import BpmModal from '@renderer/components/modals/BpmModal.vue';
 import ConfirmModal from '@renderer/components/modals/ConfirmModal.vue';
 import Buttons from '@renderer/components/collection/Buttons.vue';
@@ -175,11 +176,14 @@ import TrackBpmCell from '@renderer/components/collection/TrackBpmCell.vue';
 import TrackContextMenu from '@renderer/components/collection/TrackContextMenu.vue';
 import ColumnVisibilityMenu from '@renderer/components/collection/ColumnVisibilityMenu.vue';
 
-const props = defineProps<{ tracks: CollectionEntry[] }>();
+const props = defineProps<{
+  tracks: CollectionEntry[];
+  emptyMessage?: string;
+  dropOutsideDecks?: (path: string, clientX: number, clientY: number) => HTMLElement | null;
+}>();
 
 const store = useCollectionStore();
-const decksStore = useDecksStore();
-const appModeStore = useAppModeStore();
+const loadToBestDeck = useLoadToBestDeck();
 const mixerStore = useMixerStore();
 
 const contextMenuEl = ref<InstanceType<typeof TrackContextMenu> | null>(null);
@@ -260,9 +264,6 @@ const sortedTracks = computed(() => {
   });
 });
 
-const TRACK_ROW_HEIGHT = 32; // must match .collection__row height in <style>
-const TRACK_ROW_BUFFER = 6;
-
 const allTracksScrollTop = ref(0);
 const sortBarHeight = ref(0);
 
@@ -282,20 +283,14 @@ function onAllTracksWheel(e: WheelEvent) {
   if (store.draggingPath) e.preventDefault();
 }
 
-const trackRowRange = computed(() => {
-  const total = sortedTracks.value.length;
-  const scrollWithinRows = Math.max(0, allTracksScrollTop.value - sortBarHeight.value);
-  const firstVisible = Math.floor(scrollWithinRows / TRACK_ROW_HEIGHT);
-  const visibleRowCount = Math.ceil(allTracksViewportHeight.value / TRACK_ROW_HEIGHT);
-  const start = Math.max(0, firstVisible - TRACK_ROW_BUFFER);
-  const end = Math.min(total, firstVisible + visibleRowCount + TRACK_ROW_BUFFER);
-  return {
-    start,
-    end,
-    topSpacerHeight: start * TRACK_ROW_HEIGHT,
-    bottomSpacerHeight: (total - end) * TRACK_ROW_HEIGHT
-  };
-});
+const trackRowRange = computed(() =>
+  visibleRowWindow(
+    sortedTracks.value.length,
+    allTracksScrollTop.value,
+    sortBarHeight.value,
+    allTracksViewportHeight.value
+  )
+);
 
 const visibleTracks = computed(() =>
   sortedTracks.value.slice(trackRowRange.value.start, trackRowRange.value.end)
@@ -333,16 +328,11 @@ function confirmRemoveTrack() {
   pendingRemoveTrackId.value = null;
 }
 
-function onTrackDblClick(track: CollectionEntry) {
-  if (track.status !== 'ready' || !track.path) return;
-  const target = decksStore.bestAvailableDeck(appModeStore.mode === 'edit');
-  if (!target) return;
-  loadToDeck(track.path, target);
-}
-
 // Movement below this threshold is treated as a click, not a drag start.
 function onItemPointerDown(event: PointerEvent, track: CollectionEntry) {
-  if (track.status !== 'ready' || !track.path) return;
-  startTrackDrag(store, event, track.path);
+  const path = track.path;
+  const drop = props.dropOutsideDecks;
+  if (track.status !== 'ready' || !path) return;
+  startTrackDrag(store, event, path, drop && ((clientX, clientY) => drop(path, clientX, clientY)));
 }
 </script>

@@ -11,6 +11,11 @@ import {
   editConstants,
   masterParams,
   mixerParams,
+  paramKey,
+  FADER_GAIN,
+  SEND_AMOUNT,
+  FILTER_VALUE,
+  FILTER_ACTIVE,
   type MixerParamSpec
 } from '@renderer/utils/sessionCore';
 
@@ -22,17 +27,6 @@ export type XfaderAssign = 'thru' | 'a' | 'b';
 export type XfaderSide = 'a' | 'b';
 
 const LIVE_DECKS: readonly DeckId[] = DECKS_DISPOSITION;
-
-// How `mixerParams` keys its specs, and how the store keys a deck's values, so a
-// param the manifest gained is reachable without anything here naming it.
-export function paramKey(slot: string, param: string): string {
-  return `${slot}/${param}`;
-}
-
-export const FADER_GAIN = paramKey('fader', 'gain');
-export const SEND_AMOUNT = paramKey('send', 'amount');
-export const FILTER_VALUE = paramKey('filter', 'value');
-export const FILTER_ACTIVE = paramKey('filter', 'active');
 
 export const useMixerStore = defineStore('mixer', () => {
   // Store setup runs on first use, which is after the app's async init().
@@ -178,6 +172,10 @@ export const useMixerStore = defineStore('mixer', () => {
   function setMasterGain(gain: number) {
     masterGain.value = Math.max(0, Math.min(1, gain));
     call('set_master_gain', { gain: masterGain.value });
+  }
+
+  function resetMasterGain() {
+    setMasterGain(defaultMasterGain);
   }
 
   const cueMix = ref(0);
@@ -601,6 +599,7 @@ export const useMixerStore = defineStore('mixer', () => {
     setDeckCount,
     setMainOutputDevice,
     setMasterGain,
+    resetMasterGain,
     setSwarmChannel,
     setSwarmMode,
     swarmAdjust,

@@ -179,26 +179,48 @@ export function editConstants(): EditConstants {
 
 export type LaneSpec = {
   key: EditableLaneKey;
+  scope: 'deck' | 'master';
   min: number;
   max: number;
   defaultValue: number;
   epsilon: number;
   unit: LaneUnit;
-  available: boolean;
 };
 
-type LaneUnit = 'db' | 'normalized' | 'bool' | 'ratio' | 'percent';
+type LaneUnit = 'db' | 'normalized' | 'bool' | 'ratio' | 'ms' | 'rate' | 'percent';
 
-const laneSpecCache = new Map<string, Record<EditableLaneKey, LaneSpec>>();
+type MixerLanes = { ordered: LaneSpec[]; byKey: Record<EditableLaneKey, LaneSpec> };
+
+const laneSpecCache = new Map<string, MixerLanes>();
 
 // Keyed by mixer because a lane's range is a property of the manifest the
 // session was recorded on, not of the lane.
-export function laneSpecs(mixerId: string): Record<EditableLaneKey, LaneSpec> {
+function mixerLanes(mixerId: string): MixerLanes {
   const cached = laneSpecCache.get(mixerId);
   if (cached) return cached;
-  const specs = parse<Record<EditableLaneKey, LaneSpec>>(wasmLaneSpecs(mixerId));
-  laneSpecCache.set(mixerId, specs);
-  return specs;
+  const ordered = parse<LaneSpec[]>(wasmLaneSpecs(mixerId));
+  const lanes = { ordered, byKey: Object.fromEntries(ordered.map((spec) => [spec.key, spec])) };
+  laneSpecCache.set(mixerId, lanes);
+  return lanes;
+}
+
+export function laneSpecs(mixerId: string): Record<EditableLaneKey, LaneSpec> {
+  return mixerLanes(mixerId).byKey;
+}
+
+export function laneKeys(mixerId: string, scope: LaneSpec['scope']): EditableLaneKey[] {
+  return mixerLanes(mixerId)
+    .ordered.filter((spec) => spec.scope === scope)
+    .map((spec) => spec.key);
+}
+
+export function knownLaneKeys(mixerId: string, scope: LaneSpec['scope']): EditableLaneKey[] {
+  const elsewhere = mixerIds().flatMap((id) => laneKeys(id, scope));
+  return [...new Set([...laneKeys(mixerId, scope), ...elsewhere])];
+}
+
+export function isLaneKey(mixerId: string, key: unknown): key is EditableLaneKey {
+  return typeof key === 'string' && Object.hasOwn(mixerLanes(mixerId).byKey, key);
 }
 
 export type MixerParamSpec = {
@@ -212,6 +234,17 @@ export type MixerParamSpec = {
   step: number;
   unit: string;
 };
+
+// How `mixerParams` keys its specs, and how the store keys a deck's values, so a
+// param the manifest gained is reachable without anything here naming it.
+export function paramKey(slot: string, param: string): string {
+  return `${slot}/${param}`;
+}
+
+export const FADER_GAIN = paramKey('fader', 'gain');
+export const SEND_AMOUNT = paramKey('send', 'amount');
+export const FILTER_VALUE = paramKey('filter', 'value');
+export const FILTER_ACTIVE = paramKey('filter', 'active');
 
 export function mixerIds(): string[] {
   return parse<string[]>(wasmMixerIds());

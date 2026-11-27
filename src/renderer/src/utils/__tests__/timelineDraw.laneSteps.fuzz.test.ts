@@ -14,16 +14,11 @@ function makeRandom(seed: number): () => number {
 
 const CANVAS_W = 900;
 const VIEW_MS = 60_000;
-const LANE: SublaneLayout = { key: 'filter', top: 100, height: 90 };
+const LANE: SublaneLayout = { key: 'filter/value', top: 100, height: 90 };
 
 function deckLanes(filter: LanePoint[]): DeckLanes {
   return {
-    gain: [],
-    eqLow: [],
-    eqLowMid: [],
-    eqHighMid: [],
-    eqHigh: [],
-    filter,
+    params: { 'filter/value': filter },
     rate: [],
     rateMin: 0.9,
     rateMax: 1.1,

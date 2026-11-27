@@ -96,14 +96,14 @@
         <span class="lane-menu__arrow">▶</span>
         <div class="lane-menu__submenu">
           <button
-            v-for="key in DECK_LANE_KEYS"
+            v-for="key in controller.laneKeysForRow(deckMenu.deck)"
             :key="key"
             class="lane-menu__item"
             :class="{ 'lane-menu__item--refused': isLastLane(deckMenu.deck, key) }"
             v-tooltip="isLastLane(deckMenu.deck, key) ? $t('session.lastLane') : undefined"
             @click="onPickLaneFromMenu(key)"
           >
-            {{ $t(`session.lanes.${key}`) }}
+            {{ laneName(key) }}
             <span class="lane-menu__check">{{ laneIsShown(deckMenu.deck, key) ? '✓' : '' }}</span>
           </button>
         </div>
@@ -131,7 +131,7 @@
         v-tooltip="isLastLane(lanePicker.deck, key) ? $t('session.lastLane') : undefined"
         @click="onPickLane(key)"
       >
-        {{ $t(`session.lanes.${key}`) }}
+        {{ laneName(key) }}
         <span class="lane-menu__check">{{ laneIsShown(lanePicker.deck, key) ? '✓' : '' }}</span>
       </button>
     </div>
@@ -173,12 +173,7 @@
 import { ref, computed, watch, onMounted, onUnmounted } from 'vue';
 import { useI18n } from 'vue-i18n';
 import type { Clip, LoadedSpan, DeckLanes, MasterLanes, LanePoint } from '@renderer/utils/types';
-import {
-  DECK_LANE_KEYS,
-  MASTER_ROW_ID,
-  type DeckLaneKey,
-  type EditableLaneKey
-} from '@renderer/utils/types';
+import { MASTER_ROW_ID, type EditableLaneKey } from '@renderer/utils/types';
 import type { ResetExtent } from '@renderer/utils/sessionCore';
 import {
   DECK_ORDER,
@@ -345,7 +340,7 @@ function render(): void {
     waveformHeightFor: controller.waveformHeightOf,
     openLaneFor: openLaneOf,
     accentFor: controller.accentFor,
-    laneLabel: (key) => t(`session.lanes.${key}`),
+    laneLabel: laneName,
     deckLabel: (deck) => t('deck.label', { id: deck }),
     badgeLabel: (deck) => fades.get(deck)?.badge?.label ?? '',
     badgeAlphaFor: (deck) => {
@@ -492,7 +487,7 @@ function onResetLane(extent: ResetExtent): void {
   });
 }
 
-function onPickLaneFromMenu(lane: DeckLaneKey): void {
+function onPickLaneFromMenu(lane: EditableLaneKey): void {
   if (deckMenu.value) controller.toggleDeckLane(deckMenu.value.deck, lane);
 }
 

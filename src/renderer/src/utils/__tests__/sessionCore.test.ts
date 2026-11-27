@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { laneSpecFor } from '@renderer/utils/sessionEditOps';
-import { ALL_LANE_KEYS } from '@renderer/utils/types';
 import {
+  laneKeys,
   laneSpecs,
   mixerParams,
   buildTimeline,
@@ -28,7 +28,7 @@ function spliceGain(events: SessionEvent[]) {
   const rate = laneSpecs(CLASSIC).rate;
   return spliceLaneEvents(
     events,
-    'gain',
+    'fader/gain',
     CLASSIC,
     'A',
     5000,
@@ -72,8 +72,8 @@ describe('buildTimeline', () => {
     expect(clip.trackName).toBe('name:/tracks/one.mp3');
     expect(built.loadedSpans).toHaveLength(1);
     expect(built.loadedSpans[0].trackName).toBe('name:/tracks/one.mp3');
-    expect(built.deckLanes['A'].gain.length).toBeGreaterThan(1);
-    expect(built.masterLanes.gain[0].ms).toBe(0);
+    expect(built.deckLanes['A'].params['fader/gain'].length).toBeGreaterThan(1);
+    expect(built.masterLanes.params['gain/gain'][0].ms).toBe(0);
   });
 
   it('prefers the collection grid and falls back to recorded values', () => {
@@ -266,10 +266,11 @@ describe('shared constants', () => {
     expect(editConstants()).toBe(editConstants());
   });
 
-  it('session-core supplies a spec for every editable lane, and no others', () => {
+  it('session-core supplies a spec for every lane it lists, and no others', () => {
     const specs = laneSpecs(CLASSIC);
-    expect(Object.keys(specs).sort()).toEqual([...ALL_LANE_KEYS].sort());
-    for (const key of ALL_LANE_KEYS) {
+    const listed = [...laneKeys(CLASSIC, 'deck'), ...laneKeys(CLASSIC, 'master')];
+    expect(Object.keys(specs).sort()).toEqual([...listed].sort());
+    for (const key of listed) {
       const spec = specs[key];
       expect(spec.key).toBe(key);
       expect(spec.max).toBeGreaterThan(spec.min);
@@ -281,19 +282,31 @@ describe('shared constants', () => {
 
   it('names a unit for every lane, which is what the value means', () => {
     const specs = laneSpecs(CLASSIC);
-    for (const key of ALL_LANE_KEYS) {
+    for (const key of Object.keys(specs)) {
       expect(specs[key].unit, `no unit for ${key}`).toBeTruthy();
     }
   });
 
   it('every eq lane takes its range from the mixer constants', () => {
     const constants = editConstants();
-    for (const key of ['eqLow', 'eqLowMid', 'eqHighMid', 'eqHigh'] as const) {
+    for (const key of ['eq/low', 'eq/lowMid', 'eq/highMid', 'eq/high']) {
       expect(laneSpecFor(key, CLASSIC).min).toBe(constants.eqMinDb);
       expect(laneSpecFor(key, CLASSIC).max).toBe(constants.eqMaxDb);
       expect(laneSpecFor(key, CLASSIC).defaultValue).toBe(0);
       expect(laneSpecFor(key, CLASSIC).unit).toBe('db');
     }
+  });
+
+  it('lists the send on the deck row and the master effects on the master row', () => {
+    expect(laneKeys(CLASSIC, 'deck')).toContain('send/amount');
+    expect(laneKeys(CLASSIC, 'master')).toEqual(
+      expect.arrayContaining(['reverb/tail', 'filter/resonance'])
+    );
+  });
+
+  it('lists the transport lanes on the deck row only', () => {
+    expect(laneKeys(CLASSIC, 'deck')).toEqual(expect.arrayContaining(['rate', 'jog']));
+    expect(laneKeys(CLASSIC, 'master')).not.toContain('rate');
   });
 
   it('falls back to the classic mixer for a lane spec on an unknown id', () => {
@@ -328,7 +341,9 @@ describe('shared constants', () => {
       min: 0.5,
       max: 1.5
     });
-    expect(laneSpecFor('gain', CLASSIC, { rateMin: 0.5, rateMax: 1.5 })).toEqual(specs.gain);
+    expect(laneSpecFor('fader/gain', CLASSIC, { rateMin: 0.5, rateMax: 1.5 })).toEqual(
+      specs['fader/gain']
+    );
   });
 
   it('currentBeat mirrors the engine beat math', () => {

@@ -11,11 +11,25 @@
                 :value="mixer.masterEffectValue(mixer.tailSpec)"
                 :size="KNOB_SIZE"
                 :click-resets="settings.sliderClickResets"
-                :tooltip="`${$t('mixer.tailHint')}: ${masterDisplay(mixer.tailSpec)}`"
+                :tooltip="
+                  $t('mixer.tailHint', {
+                    gesture: $t(
+                      settings.sliderClickResets ? 'resetGesture.click' : 'resetGesture.doubleClick'
+                    )
+                  })
+                "
                 @input="(value) => mixer.setMasterEffect(mixer.tailSpec, value)"
                 @reset="mixer.setMasterEffect(mixer.tailSpec, mixer.tailSpec.defaultValue)"
               />
-              <span class="mixer__knob-label mixer__master-label">{{ $t('mixer.tail') }}</span>
+              <span class="mixer__knob-label mixer__master-label">
+                {{ $t('mixer.tail') }}
+                <span>{{
+                  $t('mixer.tailRange', {
+                    min: formatSeconds(mixer.tailSpec.min),
+                    max: formatSeconds(mixer.tailSpec.max)
+                  })
+                }}</span>
+              </span>
             </div>
             <span v-else class="mixer__knob-spacer" />
           </div>
@@ -29,7 +43,13 @@
                 :value="mixer.masterEffectValue(mixer.resonanceSpec)"
                 :size="KNOB_SIZE"
                 :click-resets="settings.sliderClickResets"
-                :tooltip="`${$t('mixer.resonanceHint')}: ${masterDisplay(mixer.resonanceSpec)}`"
+                :tooltip="
+                  $t('mixer.resonanceHint', {
+                    gesture: $t(
+                      settings.sliderClickResets ? 'resetGesture.click' : 'resetGesture.doubleClick'
+                    )
+                  })
+                "
                 @input="(value) => mixer.setMasterEffect(mixer.resonanceSpec, value)"
                 @reset="
                   mixer.setMasterEffect(mixer.resonanceSpec, mixer.resonanceSpec.defaultValue)
@@ -61,7 +81,13 @@
               :deck-id="deckId"
               :spec="mixer.sendSpec"
               :size="KNOB_SIZE"
-              :tooltip="$t('mixer.sendHint')"
+              :tooltip="
+                $t('mixer.sendHint', {
+                  gesture: $t(
+                    settings.sliderClickResets ? 'resetGesture.click' : 'resetGesture.doubleClick'
+                  )
+                })
+              "
             />
           </div>
           <div v-for="spec in eqBands" :key="spec.param" class="mixer__knob-row">
@@ -70,7 +96,13 @@
               :deck-id="deckId"
               :spec="spec"
               :size="KNOB_SIZE"
-              :tooltip="$t('mixer.eqHint')"
+              :tooltip="
+                $t('mixer.eqHint', {
+                  gesture: $t(
+                    settings.sliderClickResets ? 'resetGesture.click' : 'resetGesture.doubleClick'
+                  )
+                })
+              "
             />
           </div>
           <div v-if="mixer.filterSpec" class="mixer__knob-row mixer__knob-row--filter">
@@ -88,7 +120,13 @@
               :deck-id="deckId"
               :spec="mixer.filterSpec"
               :size="KNOB_SIZE"
-              :tooltip="$t('mixer.filterHint')"
+              :tooltip="
+                $t('mixer.filterHint', {
+                  gesture: $t(
+                    settings.sliderClickResets ? 'resetGesture.click' : 'resetGesture.doubleClick'
+                  )
+                })
+              "
             />
           </div>
         </div>
@@ -103,7 +141,13 @@
             :value="mixer.paramValue(deckId, FADER_GAIN)"
             orient="vertical"
             :style="{ '--fader-accent': decks.decks[deckId].accent }"
-            v-tooltip="$t('mixer.faderHint')"
+            v-tooltip="
+              $t('mixer.faderHint', {
+                gesture: $t(
+                  settings.sliderClickResets ? 'resetGesture.click' : 'resetGesture.doubleClick'
+                )
+              })
+            "
             v-slider-reset="{
               enabled: settings.sliderClickResets,
               reset: () => onReset(deckId, mixer.faderSpec)
@@ -160,7 +204,13 @@
         max="1"
         step="0.01"
         :value="mixer.xfaderPosition"
-        v-tooltip="$t('mixer.xfaderHint')"
+        v-tooltip="
+          $t('mixer.xfaderHint', {
+            gesture: $t(
+              settings.sliderClickResets ? 'resetGesture.click' : 'resetGesture.doubleClick'
+            )
+          })
+        "
         v-slider-reset="{
           enabled: settings.sliderClickResets,
           reset: () => mixer.setXfaderPosition(0)
@@ -175,16 +225,12 @@
 
 <script setup lang="ts">
 import { useDecksStore, DECKS_DISPOSITION } from '@renderer/stores/decks';
-import {
-  useMixerStore,
-  paramKey,
-  FADER_GAIN,
-  FILTER_ACTIVE,
-  type XfaderSide
-} from '@renderer/stores/mixer';
+import { useMixerStore, type XfaderSide } from '@renderer/stores/mixer';
+import { paramKey, FADER_GAIN, FILTER_ACTIVE } from '@renderer/utils/sessionCore';
 import ChannelKnob from '@renderer/components/mixer/ChannelKnob.vue';
 import Knob from '@renderer/components/Knob.vue';
 import { eqBandsInLayoutOrder } from '@renderer/utils/mixerLayout';
+import { formatSeconds } from '@renderer/utils/paramDisplay';
 import { useSettingsStore } from '@renderer/stores/settings';
 import type { DeckId } from '@renderer/utils/types';
 import { computed, reactive, watch, onUnmounted } from 'vue';
@@ -280,18 +326,6 @@ function onInput(deckId: DeckId, spec: MixerParamSpec, event: Event) {
   mixer.swarmAdjust(deckId, keyOf(spec), parseFloat(event.target.value));
 }
 
-function masterDisplay(spec: MixerParamSpec): string {
-  const value = mixer.masterEffectValue(spec);
-  switch (spec.unit) {
-    case 'ms':
-      return value < 1000 ? `${Math.round(value)} ms` : `${(value / 1000).toFixed(1)} s`;
-    case 'ratio':
-      return `Q ${value.toFixed(2)}`;
-    default:
-      return `${Math.round(value * 100)}%`;
-  }
-}
-
 function onReset(deckId: DeckId, spec: MixerParamSpec) {
   mixer.swarmReset(deckId, keyOf(spec), spec.defaultValue);
 }
@@ -366,7 +400,8 @@ function onReset(deckId: DeckId, spec: MixerParamSpec) {
 .mixer__channel--swarm-selected::before {
   content: '';
   position: absolute;
-  inset: 0;
+  /* Over the channel's transparent border too, or two selected neighbours show a 2px gap. */
+  inset: -1px;
   z-index: -1;
   /* Carries the whole highlight now that there is no outline, so it is stronger
      than the fill that used to sit inside one. */
@@ -633,6 +668,9 @@ function onReset(deckId: DeckId, spec: MixerParamSpec) {
   transform: translateX(-50%);
   margin-top: 0.3em;
   white-space: nowrap;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
 }
 
 .mixer__knob-spacer {

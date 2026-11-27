@@ -79,22 +79,22 @@ describe('knob', () => {
     expect(emitted('input').at(-1)?.[0]).toBe(1);
   });
 
-  it('returns to its starting value when the pointer returns to where it pressed', () => {
+  it('turns back the moment a drag past the end reverses', () => {
     const turned = knob(0.5);
     turned.element.dispatchEvent(pointer('pointerdown', 10, 100));
     window.dispatchEvent(pointer('pointermove', 10, -300));
-    window.dispatchEvent(pointer('pointermove', 10, 100));
-    window.dispatchEvent(pointer('pointerup', 10, 100));
+    window.dispatchEvent(pointer('pointermove', 10, -244));
+    window.dispatchEvent(pointer('pointerup', 10, -244));
     expect(emitted('input').at(-1)?.[0]).toBe(0.5);
   });
 
-  it('holds at the end until the pointer comes back past it', () => {
+  it('turns back the moment a drag past the start reverses', () => {
     const turned = knob(0.5);
     turned.element.dispatchEvent(pointer('pointerdown', 10, 100));
-    window.dispatchEvent(pointer('pointermove', 10, -300));
-    window.dispatchEvent(pointer('pointermove', 10, -100));
-    window.dispatchEvent(pointer('pointerup', 10, -100));
-    expect(emitted('input').at(-1)?.[0]).toBe(1);
+    window.dispatchEvent(pointer('pointermove', 10, 500));
+    window.dispatchEvent(pointer('pointermove', 10, 444));
+    window.dispatchEvent(pointer('pointerup', 10, 444));
+    expect(emitted('input').at(-1)?.[0]).toBe(0.5);
   });
 
   it('resets on a click when clicks reset', () => {

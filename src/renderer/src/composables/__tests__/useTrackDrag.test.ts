@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { startTrackDrag } from '../useTrackDrag';
+import { startTrackDrag, type TrackDrop } from '../useTrackDrag';
 import { DROP_LANDING_ATTRIBUTE } from '@renderer/utils/dropLanding';
 
 function deckAt(): HTMLElement {
@@ -19,10 +19,16 @@ function rowElement(): HTMLElement {
 
 // The drag clones the element it was pressed on, so the press has to be a real
 // event on a real row rather than a bare object.
-function pressOn(row: HTMLElement, store: { startDrag: () => void; endDrag: () => void }) {
-  row.addEventListener('pointerdown', (event) => startTrackDrag(store, event, '/music/a.mp3'), {
-    once: true
-  });
+function pressOn(
+  row: HTMLElement,
+  store: { startDrag: () => void; endDrag: () => void },
+  dropOutsideDecks?: TrackDrop
+) {
+  row.addEventListener(
+    'pointerdown',
+    (event) => startTrackDrag(store, event, '/music/a.mp3', dropOutsideDecks),
+    { once: true }
+  );
   row.dispatchEvent(
     new PointerEvent('pointerdown', { button: 0, clientX: 0, clientY: 0, bubbles: true })
   );
@@ -112,6 +118,48 @@ describe('a track reaches the deck when the ghost does', () => {
 
     expect(dropped).not.toHaveBeenCalled();
     window.removeEventListener('bm:collection-drop', dropped);
+  });
+
+  it('hands a release over no deck to the caller, which can take the track', () => {
+    const row = rowElement();
+    const list = rowElement();
+    const store = { startDrag: vi.fn(), endDrag: vi.fn() };
+    const dropOutsideDecks = vi.fn<TrackDrop>(() => list);
+    vi.spyOn(document, 'elementFromPoint').mockReturnValue(list);
+
+    pressOn(row, store, dropOutsideDecks);
+    window.dispatchEvent(new PointerEvent('pointermove', { clientX: 100, clientY: 100 }));
+    const ghost = document.querySelector('.collection__drag-ghost');
+    window.dispatchEvent(new PointerEvent('pointerup', { clientX: 100, clientY: 120 }));
+
+    expect(dropOutsideDecks).toHaveBeenCalledWith(100, 120);
+    expect(ghost instanceof HTMLElement && ghost.style.transform).not.toBe('scale(1)');
+  });
+
+  it('never hands a release over a deck to the caller', () => {
+    const deck = deckAt();
+    const row = rowElement();
+    const store = { startDrag: vi.fn(), endDrag: vi.fn() };
+    const dropOutsideDecks = vi.fn<TrackDrop>(() => row);
+    vi.spyOn(document, 'elementFromPoint').mockReturnValue(deck);
+
+    pressOn(row, store, dropOutsideDecks);
+    window.dispatchEvent(new PointerEvent('pointermove', { clientX: 100, clientY: 100 }));
+    window.dispatchEvent(new PointerEvent('pointerup', { clientX: 100, clientY: 100 }));
+
+    expect(dropOutsideDecks).not.toHaveBeenCalled();
+  });
+
+  it('never hands a click to the caller', () => {
+    const row = rowElement();
+    const store = { startDrag: vi.fn(), endDrag: vi.fn() };
+    const dropOutsideDecks = vi.fn<TrackDrop>(() => row);
+    vi.spyOn(document, 'elementFromPoint').mockReturnValue(row);
+
+    pressOn(row, store, dropOutsideDecks);
+    window.dispatchEvent(new PointerEvent('pointerup', { clientX: 0, clientY: 0 }));
+
+    expect(dropOutsideDecks).not.toHaveBeenCalled();
   });
 });
 

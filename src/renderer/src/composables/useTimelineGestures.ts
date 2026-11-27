@@ -23,7 +23,9 @@ import {
   blockBounds,
   blocksForDeck,
   filterActiveAt,
-  normalizeGestureSamples
+  isLaneKey,
+  normalizeGestureSamples,
+  FILTER_VALUE
 } from '@renderer/utils/sessionCore';
 import type { RowLayout } from '@renderer/utils/timelineDraw';
 import type {
@@ -34,7 +36,6 @@ import type {
   DeckLanes,
   FilterActiveSpan
 } from '@renderer/utils/types';
-import { isEditableLaneKey } from '@renderer/utils/types';
 import { clampLaneHeight, clampWaveformHeight } from '@renderer/utils/laneHeights';
 import type { BpmContext, IntentHandler } from '@renderer/utils/timelineIntents';
 import type { useTimelineView } from '@renderer/composables/useTimelineView';
@@ -215,7 +216,7 @@ export function useTimelineGestures(deps: GestureDeps) {
       case 'laneSeparator': {
         const lane = hit.data;
         const deck = hit.deck;
-        if (!deck || !isEditableLaneKey(lane)) return;
+        if (!deck || !isLaneKey(viewContext.mixerId, lane)) return;
         const laneHeight = deps.laneHeightFor(deck, lane);
         active = {
           kind: 'lane-resize',
@@ -260,7 +261,7 @@ export function useTimelineGestures(deps: GestureDeps) {
         deps.emit({
           type: 'lane.openDropdown',
           deck: hit.deck,
-          lane: isEditableLaneKey(hit.part) ? hit.part : null,
+          lane: isLaneKey(viewContext.mixerId, hit.part) ? hit.part : null,
           clientX: rect.left + LABEL_W + LANE_MENU_GAP_PX,
           clientY: anchor === null ? event.clientY : rect.top + anchor
         });
@@ -309,7 +310,7 @@ export function useTimelineGestures(deps: GestureDeps) {
         // The item reports the value area it draws into, which is inset from the
         // lane frame by a different amount on the master row than on a deck.
         const { top: valueTop, height: valueH } = hit.data as { top: number; height: number };
-        if (event.shiftKey && laneKey === 'filter') {
+        if (event.shiftKey && laneKey === FILTER_VALUE) {
           active = {
             kind: 'filter-paint',
             deck: hit.deck!,
@@ -558,7 +559,7 @@ export function useTimelineGestures(deps: GestureDeps) {
     hit: Hit,
     ms: number
   ): { deck: string; span: FilterActiveSpan } | null {
-    if (hit.target !== 'lane' || hit.part !== 'filter' || !hit.deck) return null;
+    if (hit.target !== 'lane' || hit.part !== FILTER_VALUE || !hit.deck) return null;
     const span = deps
       .getDeckLanes()
       [hit.deck]?.filterActive.find((active) => ms >= active.startMs && ms <= active.endMs);
@@ -615,7 +616,7 @@ export function useTimelineGestures(deps: GestureDeps) {
     const point = pointFrom(event, rect);
     const hit = hitAt(point);
     if (!hit) return;
-    if (hit.target === 'laneSeparator' && hit.deck && isEditableLaneKey(hit.data)) {
+    if (hit.target === 'laneSeparator' && hit.deck && isLaneKey(deps.getVc().mixerId, hit.data)) {
       deps.emit({ type: 'lane.resizeReset', deck: hit.deck, lane: hit.data });
       return;
     }
@@ -684,7 +685,7 @@ export function useTimelineGestures(deps: GestureDeps) {
         type: 'menu.deck',
         deck: hit.deck,
         lane:
-          laneKey && isEditableLaneKey(laneKey)
+          laneKey && isLaneKey(deps.getVc().mixerId, laneKey)
             ? { key: laneKey, ms: deps.getVc().xToMs(point.x) }
             : null,
         clientX: event.clientX,

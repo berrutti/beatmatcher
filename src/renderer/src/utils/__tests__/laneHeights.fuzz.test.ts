@@ -10,8 +10,9 @@ import {
   withWaveformHeight,
   type StoredLaneHeights
 } from '@renderer/utils/laneHeights';
-import { DECK_LANE_KEYS } from '@renderer/utils/types';
-import type { DeckLaneKey } from '@renderer/utils/types';
+import { laneKeys } from '@renderer/utils/sessionCore';
+
+const DECK_LANE_KEYS = laneKeys('classic-4band', 'deck');
 
 function makeRandom(seed: number): () => number {
   let state = seed >>> 0;
@@ -54,7 +55,7 @@ describe('lane heights under fuzzed drags', () => {
     let stored: StoredLaneHeights = {};
     for (let step = 0; step < 500; step++) {
       const deck = DECKS[Math.floor(random() * DECKS.length)];
-      const lane: DeckLaneKey = DECK_LANE_KEYS[Math.floor(random() * DECK_LANE_KEYS.length)];
+      const lane = DECK_LANE_KEYS[Math.floor(random() * DECK_LANE_KEYS.length)];
       const before = DECKS.flatMap((other) =>
         DECK_LANE_KEYS.map((key) => `${other}:${key}=${laneHeightFor(stored, other, key)}`)
       );

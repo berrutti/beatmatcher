@@ -18,6 +18,7 @@ export const STORAGE_KEYS = {
   sessionMasterLane: 'beatmatcher.ui.session-master-lane',
   sessionWaveformHeight: 'beatmatcher.ui.session-waveform-height',
   browserColumns: 'beatmatcher.ui.browser-columns',
+  addTracksShare: 'beatmatcher.ui.add-tracks-share',
   skipDiscardConfirm: 'beatmatcher.ui.skip-recovery-discard-confirm',
 
   midiDeckAssignments: 'beatmatcher.midi.deck-assignments'

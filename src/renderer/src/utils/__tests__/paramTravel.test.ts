@@ -45,15 +45,9 @@ describe('param travel', () => {
     expect(paramTravel(setting, setting.defaultValue)).toBe(0.5);
   });
 
-  it('rests the reverb tail further round than a linear knob would', () => {
-    const tail = spec('reverb/tail');
-    const linear = (tail.defaultValue - tail.min) / (tail.max - tail.min);
-    expect(paramTravel(tail, tail.defaultValue)).toBeGreaterThan(linear);
-  });
-
-  it('rests the send fully off', () => {
-    const send = spec('send/amount');
-    expect(paramTravel(send, send.defaultValue)).toBe(0);
+  it.each(['send/amount', 'reverb/tail'])('rests %s at the far left', (key) => {
+    const setting = spec(key);
+    expect(paramTravel(setting, setting.defaultValue)).toBe(0);
   });
 
   it('snaps to the step', () => {

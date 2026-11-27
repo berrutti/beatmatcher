@@ -632,10 +632,10 @@ export const useCollectionStore = defineStore('collection', () => {
     if (playlist) playlist.name = name;
   }
 
-  function addToPlaylist(playlistId: string, path: string) {
+  function addToPlaylist(playlistId: string, path: string, index?: number) {
     const playlist = playlists.find((candidate) => candidate.id === playlistId);
     if (!playlist || playlist.paths.includes(path)) return;
-    playlist.paths.push(path);
+    playlist.paths.splice(index ?? playlist.paths.length, 0, path);
     playlist.addedAt[path] = Date.now();
   }
 

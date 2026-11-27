@@ -264,7 +264,17 @@
           :value="-props.deck.pitchOffset"
           orient="vertical"
           :disabled="!props.deck.trackLoaded || props.deck.loading"
-          v-tooltip="props.deck.trackLoaded ? $t('deck.pitchHint') : undefined"
+          v-tooltip="
+            props.deck.trackLoaded
+              ? $t('deck.pitchHint', {
+                  gesture: $t(
+                    settingsStore.sliderClickResets
+                      ? 'resetGesture.click'
+                      : 'resetGesture.doubleClick'
+                  )
+                })
+              : undefined
+          "
           v-slider-reset="{ enabled: settingsStore.sliderClickResets, reset: onPitchReset }"
           @input="onSliderInput"
           @dblclick="onPitchDblClick"

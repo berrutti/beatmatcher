@@ -30,7 +30,9 @@ import { useSessionStore } from '../session';
 import { useSessionEditStore } from '../sessionEdit';
 import { invoke } from '@tauri-apps/api/core';
 import type { SessionEvent } from '@renderer/utils/types';
-import { DECK_LANE_KEYS } from '@renderer/utils/types';
+import { laneKeys } from '@renderer/utils/sessionCore';
+
+const DECK_LANE_KEYS = laneKeys('classic-4band', 'deck');
 
 // Mirrors MAX_UNDO in sessionEdit.ts.
 const MAX_UNDO = 100;

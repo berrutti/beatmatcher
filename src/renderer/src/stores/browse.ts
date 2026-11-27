@@ -3,8 +3,16 @@ import { computed, ref } from 'vue';
 import { listen, type UnlistenFn } from '@tauri-apps/api/event';
 import { loadToDeck } from '@renderer/utils/deckDrop';
 import { confirmModal, cancelModal } from '@renderer/utils/activeModal';
+import { storageGet, storageSet, STORAGE_KEYS } from '@renderer/utils/storage';
 
 export type BrowseTab = 'all' | 'playlists';
+
+const DEFAULT_ADD_TRACKS_SHARE = 0.5;
+
+function storedAddTracksShare(): number {
+  const stored: unknown = storageGet(STORAGE_KEYS.addTracksShare, DEFAULT_ADD_TRACKS_SHARE);
+  return typeof stored === 'number' && stored > 0 && stored < 1 ? stored : DEFAULT_ADD_TRACKS_SHARE;
+}
 
 export function playlistListId(playlistId: string): string {
   return `playlist:${playlistId}`;
@@ -41,6 +49,13 @@ export const useBrowseStore = defineStore('browse', () => {
   function setRows(from: string, keys: string[]): void {
     if (from !== listId.value) return;
     rows.value = keys;
+  }
+
+  const addTracksShare = ref(storedAddTracksShare());
+
+  function setAddTracksShare(share: number): void {
+    addTracksShare.value = share;
+    storageSet(STORAGE_KEYS.addTracksShare, share);
   }
 
   function setTab(next: BrowseTab): void {
@@ -128,6 +143,8 @@ export const useBrowseStore = defineStore('browse', () => {
     enter,
     back,
     loadCursorInto,
-    startBridge
+    startBridge,
+    addTracksShare,
+    setAddTracksShare
   };
 });

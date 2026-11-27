@@ -2,7 +2,7 @@
 // frontend maps it to a collection title.
 
 use crate::event::SessionEvent;
-use crate::{MixerManifest, ParamScope};
+use crate::{EditableLane, MixerManifest, ParamScope};
 use std::collections::BTreeMap;
 
 #[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
@@ -793,12 +793,6 @@ pub const DEFAULT_RATE: f64 = 1.0;
 
 /// A lane for an address the mixer lacks starts at zero, which reads as flat for every
 /// band and centre for every bipolar control.
-fn manifest_default(manifest: &MixerManifest, scope: ParamScope, slot: &str, param: &str) -> f64 {
-    manifest
-        .descriptor(scope, slot, param)
-        .map_or(0.0, |descriptor| descriptor.default)
-}
-
 fn seeded(value: f64) -> Vec<LanePoint> {
     vec![LanePoint { ms: 0.0, value }]
 }
@@ -849,12 +843,7 @@ pub struct FilterActiveSpan {
 #[derive(Clone, Debug, PartialEq, serde::Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct DeckLanes {
-    pub gain: Vec<LanePoint>,
-    pub eq_low: Vec<LanePoint>,
-    pub eq_low_mid: Vec<LanePoint>,
-    pub eq_high_mid: Vec<LanePoint>,
-    pub eq_high: Vec<LanePoint>,
-    pub filter: Vec<LanePoint>,
+    pub params: BTreeMap<String, Vec<LanePoint>>,
     pub rate: Vec<LanePoint>,
     pub rate_min: f64,
     pub rate_max: f64,
@@ -863,10 +852,7 @@ pub struct DeckLanes {
 
 #[derive(Clone, Debug, PartialEq, serde::Serialize)]
 pub struct MasterLanes {
-    pub gain: Vec<LanePoint>,
-    // Empty on a mixer with no crossfader, which is every session recorded before
-    // one existed.
-    pub xfader: Vec<LanePoint>,
+    pub params: BTreeMap<String, Vec<LanePoint>>,
 }
 
 #[derive(Clone, Debug, PartialEq, serde::Serialize)]
@@ -893,7 +879,7 @@ pub fn build_timeline(
     events: &[SessionEvent],
     duration_ms: f64,
     pitch_options: &[f64],
-    manifest: &MixerManifest,
+    manifest: &'static MixerManifest,
 ) -> TimelineBuild {
     // build_clips assumes ordered input. Playback sorts the same way.
     let mut sorted: Vec<SessionEvent> = events.to_vec();
@@ -917,7 +903,7 @@ struct DeckAccum {
 }
 
 impl DeckAccum {
-    fn new(manifest: &MixerManifest) -> Self {
+    fn new(manifest: &'static MixerManifest) -> Self {
         Self {
             lanes: deck_lanes_at_defaults(manifest),
             filter_active_since_ms: None,
@@ -925,16 +911,20 @@ impl DeckAccum {
     }
 }
 
-fn deck_lanes_at_defaults(manifest: &MixerManifest) -> DeckLanes {
-    let deck =
-        |slot: &str, param: &str| seeded(manifest_default(manifest, ParamScope::Deck, slot, param));
+fn param_lanes_at_defaults(
+    manifest: &'static MixerManifest,
+    scope: ParamScope,
+) -> BTreeMap<String, Vec<LanePoint>> {
+    EditableLane::all(manifest)
+        .into_iter()
+        .filter(|lane| lane.scope() == scope)
+        .filter_map(|lane| Some((lane.key(), seeded(lane.descriptor(manifest)?.default))))
+        .collect()
+}
+
+fn deck_lanes_at_defaults(manifest: &'static MixerManifest) -> DeckLanes {
     DeckLanes {
-        gain: deck("fader", "gain"),
-        eq_low: deck("eq", "low"),
-        eq_low_mid: deck("eq", "lowMid"),
-        eq_high_mid: deck("eq", "highMid"),
-        eq_high: deck("eq", "high"),
-        filter: deck("filter", "value"),
+        params: param_lanes_at_defaults(manifest, ParamScope::Deck),
         rate: seeded(DEFAULT_RATE),
         // Placeholder: build_lanes overwrites both once the session's largest
         // rate deviation (and thus the range step) is known.
@@ -959,16 +949,13 @@ pub fn build_lanes(
     events: &[SessionEvent],
     duration_ms: f64,
     pitch_options: &[f64],
-    manifest: &MixerManifest,
+    manifest: &'static MixerManifest,
 ) -> LanesBuild {
     let mut decks: BTreeMap<String, DeckAccum> = BTreeMap::new();
-    let master = |slot: &str, param: &str| {
-        seeded(manifest_default(manifest, ParamScope::Master, slot, param))
-    };
     let mut master_lanes = MasterLanes {
-        gain: master("gain", "gain"),
-        xfader: master("xfader", "position"),
+        params: param_lanes_at_defaults(manifest, ParamScope::Master),
     };
+    let deck_lane_keys = param_lanes_at_defaults(manifest, ParamScope::Deck);
     let new_deck = || DeckAccum::new(manifest);
 
     // Seed a deck's lanes (and span trackers) the first time any event names it.
@@ -982,40 +969,6 @@ pub fn build_lanes(
                     event.param.as_deref(),
                     event.value,
                 ) {
-                    (Some(id), Some("fader"), Some("gain"), Some(value)) => {
-                        let deck = decks.entry(id.to_string()).or_insert_with(new_deck);
-                        deck.lanes.gain.push(LanePoint {
-                            ms: event.elapsed_ms,
-                            value: value as f64,
-                        });
-                    }
-
-                    (Some(id), Some("eq"), Some(band), Some(value)) => {
-                        let deck = decks.entry(id.to_string()).or_insert_with(new_deck);
-                        let auto = &mut deck.lanes;
-                        let lane = match band {
-                            "low" => Some(&mut auto.eq_low),
-                            "lowMid" => Some(&mut auto.eq_low_mid),
-                            "highMid" => Some(&mut auto.eq_high_mid),
-                            "high" => Some(&mut auto.eq_high),
-                            _ => None,
-                        };
-                        if let Some(lane) = lane {
-                            lane.push(LanePoint {
-                                ms: event.elapsed_ms,
-                                value: value as f64,
-                            });
-                        }
-                    }
-
-                    (Some(id), Some("filter"), Some("value"), Some(value)) => {
-                        let deck = decks.entry(id.to_string()).or_insert_with(new_deck);
-                        deck.lanes.filter.push(LanePoint {
-                            ms: event.elapsed_ms,
-                            value: value as f64,
-                        });
-                    }
-
                     (Some(id), Some("filter"), Some("active"), Some(value)) => {
                         let deck = decks.entry(id.to_string()).or_insert_with(new_deck);
                         let active = value != 0.0;
@@ -1033,18 +986,28 @@ pub fn build_lanes(
                         }
                     }
 
-                    (None, Some("gain"), Some("gain"), Some(value)) => {
-                        master_lanes.gain.push(LanePoint {
-                            ms: event.elapsed_ms,
-                            value: value as f64,
-                        });
+                    (Some(id), Some(slot), Some(param), Some(value)) => {
+                        let key = crate::param_key(slot, param);
+                        if !deck_lane_keys.contains_key(&key) {
+                            continue;
+                        }
+                        let deck = decks.entry(id.to_string()).or_insert_with(new_deck);
+                        if let Some(lane) = deck.lanes.params.get_mut(&key) {
+                            lane.push(LanePoint {
+                                ms: event.elapsed_ms,
+                                value: value as f64,
+                            });
+                        }
                     }
 
-                    (None, Some("xfader"), Some("position"), Some(value)) => {
-                        master_lanes.xfader.push(LanePoint {
-                            ms: event.elapsed_ms,
-                            value: value as f64,
-                        });
+                    (None, Some(slot), Some(param), Some(value)) => {
+                        if let Some(lane) = master_lanes.params.get_mut(&crate::param_key(slot, param))
+                        {
+                            lane.push(LanePoint {
+                                ms: event.elapsed_ms,
+                                value: value as f64,
+                            });
+                        }
                     }
 
                     _ => {}
@@ -1082,17 +1045,14 @@ pub fn build_lanes(
                 end_ms: duration_ms,
             });
         }
-        let auto = &mut deck.lanes;
-        extend_to_end(&mut auto.gain, duration_ms);
-        extend_to_end(&mut auto.eq_low, duration_ms);
-        extend_to_end(&mut auto.eq_low_mid, duration_ms);
-        extend_to_end(&mut auto.eq_high_mid, duration_ms);
-        extend_to_end(&mut auto.eq_high, duration_ms);
-        extend_to_end(&mut auto.filter, duration_ms);
-        extend_to_end(&mut auto.rate, duration_ms);
+        for lane in deck.lanes.params.values_mut() {
+            extend_to_end(lane, duration_ms);
+        }
+        extend_to_end(&mut deck.lanes.rate, duration_ms);
     }
-    extend_to_end(&mut master_lanes.gain, duration_ms);
-    extend_to_end(&mut master_lanes.xfader, duration_ms);
+    for lane in master_lanes.params.values_mut() {
+        extend_to_end(lane, duration_ms);
+    }
 
     let mut max_rate_deviation_pct = 0.0f64;
     for deck in decks.values() {
@@ -1801,17 +1761,17 @@ mod tests {
             build_lanes(&events, 10_000.0, &PITCH_OPTS, &crate::CLASSIC_4BAND);
         let a = &deck_lanes["A"];
         assert_eq!(
-            a.gain[0],
+            a.params["fader/gain"][0],
             LanePoint {
                 ms: 0.0,
                 value: 1.0
             }
         );
-        assert_eq!(a.eq_low[0].value, 0.0);
-        assert_eq!(a.eq_low_mid[0].value, 0.0);
-        assert_eq!(a.eq_high_mid[0].value, 0.0);
-        assert_eq!(a.eq_high[0].value, 0.0);
-        assert_eq!(a.filter[0].value, 0.0);
+        assert_eq!(a.params["eq/low"][0].value, 0.0);
+        assert_eq!(a.params["eq/lowMid"][0].value, 0.0);
+        assert_eq!(a.params["eq/highMid"][0].value, 0.0);
+        assert_eq!(a.params["eq/high"][0].value, 0.0);
+        assert_eq!(a.params["filter/value"][0].value, 0.0);
         assert!(a.filter_active.is_empty());
     }
 
@@ -1824,23 +1784,19 @@ mod tests {
                 master_lanes,
             } = build_lanes(&events, 10_000.0, &PITCH_OPTS, manifest);
             let a = &deck_lanes["A"];
-            for (slot, param, lane) in [
-                ("eq", "low", &a.eq_low),
-                ("eq", "highMid", &a.eq_high_mid),
-                ("eq", "high", &a.eq_high),
-                ("filter", "value", &a.filter),
+            for (scope, lanes) in [
+                (ParamScope::Deck, &a.params),
+                (ParamScope::Master, &master_lanes.params),
             ] {
-                let declared = manifest
-                    .descriptor(ParamScope::Deck, slot, param)
-                    .expect("declared")
-                    .default;
-                assert_eq!(lane[0].value, declared, "{} {slot}/{param}", manifest.id);
+                for (key, lane) in lanes {
+                    let (slot, param) = key.split_once('/').expect("slot/param");
+                    let declared = manifest
+                        .descriptor(scope, slot, param)
+                        .expect("declared")
+                        .default;
+                    assert_eq!(lane[0].value, declared, "{} {key}", manifest.id);
+                }
             }
-            let gain = manifest
-                .descriptor(ParamScope::Master, "gain", "gain")
-                .expect("declared")
-                .default;
-            assert_eq!(master_lanes.gain[0].value, gain, "{}", manifest.id);
         }
     }
 
@@ -1848,7 +1804,7 @@ mod tests {
     fn seeds_master_gain_default_at_ms_zero() {
         let LanesBuild { master_lanes, .. } =
             build_lanes(&[], 10_000.0, &PITCH_OPTS, &crate::CLASSIC_4BAND);
-        assert_eq!(master_lanes.gain[0].ms, 0.0);
+        assert_eq!(master_lanes.params["gain/gain"][0].ms, 0.0);
     }
 
     #[test]
@@ -1856,11 +1812,15 @@ mod tests {
         let LanesBuild { master_lanes, .. } =
             build_lanes(&[], 10_000.0, &PITCH_OPTS, &crate::CLASSIC_4BAND);
         assert_eq!(
-            master_lanes.xfader.first().map(|point| point.value),
+            master_lanes.params["xfader/position"]
+                .first()
+                .map(|point| point.value),
             Some(0.0)
         );
         assert_eq!(
-            master_lanes.xfader.last().map(|point| point.ms),
+            master_lanes.params["xfader/position"]
+                .last()
+                .map(|point| point.ms),
             Some(10_000.0)
         );
     }
@@ -1873,11 +1833,13 @@ mod tests {
         ];
         let LanesBuild { master_lanes, .. } =
             build_lanes(&events, 5000.0, &PITCH_OPTS, &crate::CLASSIC_4BAND);
-        assert_eq!(master_lanes.xfader[1].value, -1.0);
-        assert_eq!(master_lanes.xfader[1].ms, 1500.0);
-        assert_eq!(master_lanes.xfader[2].value, 1.0);
+        assert_eq!(master_lanes.params["xfader/position"][1].value, -1.0);
+        assert_eq!(master_lanes.params["xfader/position"][1].ms, 1500.0);
+        assert_eq!(master_lanes.params["xfader/position"][2].value, 1.0);
         assert_eq!(
-            master_lanes.xfader.last().map(|point| point.ms),
+            master_lanes.params["xfader/position"]
+                .last()
+                .map(|point| point.ms),
             Some(5000.0)
         );
     }
@@ -1893,7 +1855,7 @@ mod tests {
             master_lanes,
             ..
         } = build_lanes(&events, 10_000.0, &PITCH_OPTS, &crate::CLASSIC_4BAND);
-        let gain = &deck_lanes["A"].gain;
+        let gain = &deck_lanes["A"].params["fader/gain"];
         assert_eq!(
             *gain.last().unwrap(),
             LanePoint {
@@ -1901,7 +1863,10 @@ mod tests {
                 value: 0.5
             }
         );
-        assert_eq!(master_lanes.gain.last().unwrap().ms, 10_000.0);
+        assert_eq!(
+            master_lanes.params["gain/gain"].last().unwrap().ms,
+            10_000.0
+        );
     }
 
     #[test]
@@ -1909,7 +1874,7 @@ mod tests {
         let events = vec![SessionEvent::param(1000.0, Some("A"), "fader", "gain", 0.7)];
         let LanesBuild { deck_lanes, .. } =
             build_lanes(&events, 5000.0, &PITCH_OPTS, &crate::CLASSIC_4BAND);
-        let gain = &deck_lanes["A"].gain;
+        let gain = &deck_lanes["A"].params["fader/gain"];
         assert_eq!(gain.len(), 3);
         assert_eq!(
             gain[0],
@@ -1936,10 +1901,34 @@ mod tests {
         ];
         let LanesBuild { deck_lanes, .. } =
             build_lanes(&events, 5000.0, &PITCH_OPTS, &crate::CLASSIC_4BAND);
-        assert_eq!(deck_lanes["A"].eq_low[1].value, -6.0);
-        assert_eq!(deck_lanes["A"].eq_low_mid[1].value, 2.0);
-        assert_eq!(deck_lanes["A"].eq_high_mid[1].value, -3.0);
-        assert_eq!(deck_lanes["A"].eq_high[1].value, 4.0);
+        assert_eq!(deck_lanes["A"].params["eq/low"][1].value, -6.0);
+        assert_eq!(deck_lanes["A"].params["eq/lowMid"][1].value, 2.0);
+        assert_eq!(deck_lanes["A"].params["eq/highMid"][1].value, -3.0);
+        assert_eq!(deck_lanes["A"].params["eq/high"][1].value, 4.0);
+    }
+
+    #[test]
+    fn routes_the_send_and_the_master_effects_to_their_lanes() {
+        let events = vec![
+            SessionEvent::param(100.0, Some("A"), "send", "amount", 0.4),
+            SessionEvent::param(200.0, None, "reverb", "tail", 6_000.0),
+            SessionEvent::param(300.0, None, "filter", "resonance", 3.0),
+        ];
+        let LanesBuild {
+            deck_lanes,
+            master_lanes,
+        } = build_lanes(&events, 5000.0, &PITCH_OPTS, &crate::CLASSIC_4BAND);
+        assert!((deck_lanes["A"].params["send/amount"][1].value - 0.4).abs() < 1e-6);
+        assert_eq!(master_lanes.params["reverb/tail"][1].value, 6_000.0);
+        assert_eq!(master_lanes.params["filter/resonance"][1].value, 3.0);
+    }
+
+    #[test]
+    fn a_param_the_mixer_lacks_names_no_deck() {
+        let events = vec![SessionEvent::param(100.0, Some("A"), "eq", "lowMid", 2.0)];
+        let LanesBuild { deck_lanes, .. } =
+            build_lanes(&events, 5000.0, &PITCH_OPTS, &crate::CLASSIC_3BAND);
+        assert!(deck_lanes.is_empty());
     }
 
     #[test]
@@ -1947,9 +1936,9 @@ mod tests {
         let events = vec![SessionEvent::param(1500.0, None, "gain", "gain", 0.5)];
         let LanesBuild { master_lanes, .. } =
             build_lanes(&events, 5000.0, &PITCH_OPTS, &crate::CLASSIC_4BAND);
-        assert_eq!(master_lanes.gain[1].value, 0.5);
-        assert_eq!(master_lanes.gain[1].ms, 1500.0);
-        assert_eq!(master_lanes.gain.last().unwrap().ms, 5000.0);
+        assert_eq!(master_lanes.params["gain/gain"][1].value, 0.5);
+        assert_eq!(master_lanes.params["gain/gain"][1].ms, 1500.0);
+        assert_eq!(master_lanes.params["gain/gain"].last().unwrap().ms, 5000.0);
     }
 
     #[test]

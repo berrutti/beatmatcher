@@ -14,7 +14,8 @@
 <script setup lang="ts">
 import Knob from '@renderer/components/Knob.vue';
 import { useDecksStore } from '@renderer/stores/decks';
-import { useMixerStore, paramKey } from '@renderer/stores/mixer';
+import { useMixerStore } from '@renderer/stores/mixer';
+import { paramKey } from '@renderer/utils/sessionCore';
 import { useSettingsStore } from '@renderer/stores/settings';
 import type { DeckId } from '@renderer/utils/types';
 import type { MixerParamSpec } from '@renderer/utils/sessionCore';

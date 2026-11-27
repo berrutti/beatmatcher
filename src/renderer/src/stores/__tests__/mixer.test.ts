@@ -37,8 +37,14 @@ vi.mock('@renderer/stores/settings', () => ({
   useSettingsStore: () => settingsMock
 }));
 
-import { useMixerStore, paramKey, FADER_GAIN, FILTER_ACTIVE, type XfaderSide } from '../mixer';
-import { editConstants, mixerParams } from '@renderer/utils/sessionCore';
+import { useMixerStore, type XfaderSide } from '../mixer';
+import {
+  editConstants,
+  mixerParams,
+  paramKey,
+  FADER_GAIN,
+  FILTER_ACTIVE
+} from '@renderer/utils/sessionCore';
 import { LIVE_MIXER_ID } from '@renderer/stores/settings';
 
 const { eqMinDb: EQ_MIN_DB, eqMaxDb: EQ_MAX_DB } = editConstants();
@@ -447,5 +453,23 @@ describe('scrub mute', () => {
     store.endScrubMute('C');
 
     expect(store.paramValue('C', FADER_GAIN)).toBe(0.5);
+  });
+});
+
+describe('master gain', () => {
+  beforeEach(() => {
+    setActivePinia(createPinia());
+    vi.clearAllMocks();
+  });
+
+  it('resets to where it starts, not to full', () => {
+    const store = useMixerStore();
+    const startingGain = store.masterGain;
+
+    store.setMasterGain(1);
+    store.resetMasterGain();
+
+    expect(store.masterGain).toBe(startingGain);
+    expect(startingGain).toBe(editConstants().defaultMasterGain);
   });
 });

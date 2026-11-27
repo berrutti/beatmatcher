@@ -2,7 +2,11 @@
   <div
     class="knob"
     :class="{ 'knob--dragging': dragging }"
-    :style="{ '--knob-accent': accent, '--knob-size': `${size}px` }"
+    :style="{
+      '--knob-accent': accent,
+      '--knob-size': `${size}px`,
+      '--knob-cap-inset': `${capInset}px`
+    }"
     role="slider"
     :aria-valuemin="spec.min"
     :aria-valuemax="spec.max"
@@ -50,6 +54,7 @@ const emit = defineEmits<{ input: [value: number]; reset: [] }>();
 const SWEEP_DEGREES = 270;
 const START_DEGREES = 135;
 const ARC_RADIUS = 17;
+const CAP_INSET_RATIO = 0.22;
 // The thumb travel of the EQ sliders the knobs replaced: 9em at 14px, less a 14px thumb.
 const DRAG_PX_FOR_FULL_TRAVEL = 112;
 const FINE_DRAG_SCALE = 0.2;
@@ -58,6 +63,8 @@ const WHEEL_TRAVEL = 0.02;
 const travel = computed(() => paramTravel(spec, value));
 const origin = computed(() => paramTravel(spec, spec.defaultValue));
 const capDegrees = computed(() => SWEEP_DEGREES * travel.value - SWEEP_DEGREES / 2);
+// A fractional inset makes the browser round the cap's two edges apart, off the arc's centre.
+const capInset = computed(() => Math.round(size * CAP_INSET_RATIO));
 
 function pointAt(position: number): string {
   const radians = ((START_DEGREES + SWEEP_DEGREES * position) * Math.PI) / 180;
@@ -104,6 +111,7 @@ function onPointerMove(event: PointerEvent) {
   }
   const scale = event.shiftKey ? FINE_DRAG_SCALE : 1;
   press.dragged += ((press.lastY - event.clientY) / DRAG_PX_FOR_FULL_TRAVEL) * scale;
+  press.dragged = Math.min(1 - press.startTravel, Math.max(-press.startTravel, press.dragged));
   press.lastY = event.clientY;
   emitDragged();
 }
@@ -193,7 +201,7 @@ onUnmounted(endPress);
 /* The same brushed grey as the slider thumbs, so a knob and a fader read as one set. */
 .knob__cap {
   position: absolute;
-  inset: 22%;
+  inset: var(--knob-cap-inset);
   border-radius: 50%;
   background: radial-gradient(circle at 35% 30%, #808080, #4a4a4a 60%, #2e2e2e);
   border: 1px solid #5a5a5a;

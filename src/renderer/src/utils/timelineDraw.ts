@@ -5,12 +5,17 @@ import type {
   DeckLanes,
   LanePoint,
   EditableLaneKey,
-  MasterLaneKey,
-  DeckLaneKey,
   DeckId
 } from '@renderer/utils/types';
 import { DECK_ACCENTS, DEFAULT_METER } from '@renderer/utils/types';
-import { editConstants, laneSpecs, type LaneSpec } from '@renderer/utils/sessionCore';
+import {
+  editConstants,
+  laneSpecs,
+  paramKey,
+  FADER_GAIN,
+  FILTER_VALUE,
+  type LaneSpec
+} from '@renderer/utils/sessionCore';
 import { jogLaneColumns } from '@renderer/utils/jogLane';
 import { formatMs } from '@renderer/utils/time';
 import { beatLineStep } from '@renderer/utils/beatGrid';
@@ -37,9 +42,6 @@ export const TICK_H = 16;
 export const PADDING = 12;
 export const OVERVIEW_H = 22;
 export const OVERVIEW_GAP = 4;
-
-// The wheel lane has no manifest spec: it plots gestures, not a mixer param.
-type SpecLaneKey = Exclude<DeckLaneKey, 'jog'>;
 
 const BAR_HALF_HEIGHT_FRACTION = 0.45;
 const BEAT_LINE_COLOR = '#ffffff1f';
@@ -149,7 +151,7 @@ const ROW_DIVIDER_LINE_H = 1;
 const ROW_DIVIDER_GAP_COLOR = '#000';
 const ROW_DIVIDER_LINE_COLOR = '#5a5a5a';
 
-export type SublaneLayout = { key: DeckLaneKey; top: number; height: number };
+export type SublaneLayout = { key: EditableLaneKey; top: number; height: number };
 export type RowLayout = {
   deckId: DeckId;
   top: number;
@@ -557,14 +559,14 @@ const drawFilterLane: LaneDrawer = (ctx, canvasWidth, deckData, lane, view, spec
     ctx.fillRect(spanX, lane.top, spanWidth, lane.height);
   }
 
-  const { min, max, defaultValue } = specs.filter;
+  const { min, max, defaultValue } = specs[FILTER_VALUE];
 
   // Center line marks the bypass position (knob = 0). LPF sweeps below it, HPF above.
   drawLaneCenterLine(ctx, canvasWidth, lane.top, lane.height, min, max, defaultValue);
 
   drawLaneSteps(
     ctx,
-    deckData.filter,
+    deckData.params[FILTER_VALUE] ?? [],
     { ...lane, min, max, defaultValue, defaultBand: editConstants().filterDeadZone },
     FILTER_COLOR,
     view,
@@ -637,37 +639,33 @@ type LaneDrawer = (
   highlight: LaneHighlight
 ) => void;
 
-const SPEC_LANE_COLORS: Record<Exclude<SpecLaneKey, 'filter' | 'rate'>, string> = {
-  gain: GAIN_COLOR,
-  eqLow: EQ_BAND_COLORS_LOW,
-  eqLowMid: EQ_BAND_COLORS_MID,
-  eqHighMid: EQ_BAND_COLORS_MID,
-  eqHigh: EQ_BAND_COLORS_HIGH
+const LANE_COLORS: Readonly<Record<EditableLaneKey, string>> = {
+  [FADER_GAIN]: GAIN_COLOR,
+  [paramKey('eq', 'low')]: EQ_BAND_COLORS_LOW,
+  [paramKey('eq', 'lowMid')]: EQ_BAND_COLORS_MID,
+  [paramKey('eq', 'highMid')]: EQ_BAND_COLORS_MID,
+  [paramKey('eq', 'high')]: EQ_BAND_COLORS_HIGH
 };
 
-function specLaneDrawer(key: keyof typeof SPEC_LANE_COLORS): LaneDrawer {
+function specLaneDrawer(key: EditableLaneKey): LaneDrawer {
   return (ctx, _canvasWidth, deckData, lane, view, specs, highlight) => {
     const { min, max, defaultValue } = specs[key];
     drawLaneSteps(
       ctx,
-      deckData[key],
+      deckData.params[key] ?? [],
       { ...lane, min, max, defaultValue, defaultBand: 0 },
-      SPEC_LANE_COLORS[key],
+      LANE_COLORS[key] ?? GAIN_COLOR,
       view,
       highlight
     );
   };
 }
 
-const LANE_DRAWERS: Record<SpecLaneKey, LaneDrawer> = {
-  gain: specLaneDrawer('gain'),
-  filter: drawFilterLane,
-  rate: drawRateLane,
-  eqLow: specLaneDrawer('eqLow'),
-  eqLowMid: specLaneDrawer('eqLowMid'),
-  eqHighMid: specLaneDrawer('eqHighMid'),
-  eqHigh: specLaneDrawer('eqHigh')
-};
+function laneDrawer(key: EditableLaneKey): LaneDrawer {
+  if (key === FILTER_VALUE) return drawFilterLane;
+  if (key === 'rate') return drawRateLane;
+  return specLaneDrawer(key);
+}
 
 // One place, so no drawer has to guard its own edges against the lane dividers.
 function withLaneClip(
@@ -753,7 +751,7 @@ export function drawDeckLanes(
     // the center stays at the lane's exact middle, keeping the halves symmetric.
     const pad = laneValuePad(height);
     withLaneClip(ctx, top, height, canvasWidth, () =>
-      LANE_DRAWERS[key](
+      laneDrawer(key)(
         ctx,
         canvasWidth,
         deckData,
@@ -977,7 +975,7 @@ export function drawOverview(
 export function drawMasterLane(
   ctx: CanvasRenderingContext2D,
   points: LanePoint[],
-  lane: MasterLaneKey,
+  lane: EditableLaneKey,
   masterTopY: number,
   masterRowH: number,
   canvasWidth: number,
@@ -1070,7 +1068,7 @@ export type DeckRowChrome = {
   solo: boolean;
   deckLabel: string;
   badgeLabel: string;
-  laneLabel: (key: DeckLaneKey) => string;
+  laneLabel: (key: EditableLaneKey) => string;
   badgeAlpha: number;
   openLane: EditableLaneKey | null;
   menuOpen: boolean;
@@ -1150,7 +1148,7 @@ export function drawDeckRowChrome(
   }
 }
 
-export type MasterSublane = { key: MasterLaneKey; top: number; height: number };
+export type MasterSublane = { key: EditableLaneKey; top: number; height: number };
 
 export function drawMasterRowChrome(
   ctx: CanvasRenderingContext2D,
@@ -1158,8 +1156,8 @@ export function drawMasterRowChrome(
   height: number,
   canvasW: number,
   sublanes: MasterSublane[],
-  laneLabel: (key: MasterLaneKey) => string,
-  openLane: MasterLaneKey | null
+  laneLabel: (key: EditableLaneKey) => string,
+  openLane: EditableLaneKey | null
 ): void {
   ctx.fillStyle = MASTER_ROW_BG_COLOR;
   ctx.fillRect(0, top, canvasW, height);

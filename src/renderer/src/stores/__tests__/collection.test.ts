@@ -295,3 +295,35 @@ describe('collection store: relink preserves metadata overrides', () => {
     expect(track.title).toBe('My Custom Title');
   });
 });
+
+describe('collection store: playlists', () => {
+  beforeEach(() => {
+    setActivePinia(createPinia());
+    vi.clearAllMocks();
+  });
+
+  function playlistWith(paths: string[]) {
+    const store = useCollectionStore();
+    store.createPlaylist('Set');
+    const playlist = store.playlists[store.playlists.length - 1];
+    for (const path of paths) store.addToPlaylist(playlist.id, path);
+    return { store, playlist };
+  }
+
+  it('appends a track when no position is given', () => {
+    const { playlist } = playlistWith(['/a.mp3', '/b.mp3']);
+    expect(playlist.paths).toEqual(['/a.mp3', '/b.mp3']);
+  });
+
+  it('inserts a track at the position it was dropped on', () => {
+    const { store, playlist } = playlistWith(['/a.mp3', '/b.mp3']);
+    store.addToPlaylist(playlist.id, '/c.mp3', 1);
+    expect(playlist.paths).toEqual(['/a.mp3', '/c.mp3', '/b.mp3']);
+  });
+
+  it('does not add a track the playlist already has', () => {
+    const { store, playlist } = playlistWith(['/a.mp3', '/b.mp3']);
+    store.addToPlaylist(playlist.id, '/b.mp3', 0);
+    expect(playlist.paths).toEqual(['/a.mp3', '/b.mp3']);
+  });
+});

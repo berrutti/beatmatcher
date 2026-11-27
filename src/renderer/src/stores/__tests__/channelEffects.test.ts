@@ -9,7 +9,8 @@ vi.mock('@renderer/stores/settings', () => ({
   useSettingsStore: () => ({ filtersEngagedAtStart: false, hydrated: true })
 }));
 
-import { useMixerStore, FILTER_ACTIVE, FILTER_VALUE, SEND_AMOUNT } from '../mixer';
+import { useMixerStore } from '../mixer';
+import { FILTER_ACTIVE, FILTER_VALUE, SEND_AMOUNT } from '@renderer/utils/sessionCore';
 
 describe('channel effects', () => {
   beforeEach(() => {

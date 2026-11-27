@@ -60,14 +60,26 @@ impl MasterSettings {
         *field = value;
         true
     }
+
+    pub(crate) fn update(
+        &mut self,
+        strips: &HashMap<String, Arc<Mutex<ChannelStrip>>>,
+        change: impl FnOnce(&mut Self) -> bool,
+    ) -> bool {
+        let strips_before = self.strips;
+        if !change(self) {
+            return false;
+        }
+        if self.strips != strips_before {
+            apply_to_strips(strips, &self.strips);
+        }
+        true
+    }
 }
 
 /// One switch, every channel, as on a mixer: the strips each hold their own
 /// copy because the taper is applied before the fader's own smoothing.
-pub(crate) fn apply_to_strips(
-    strips: &HashMap<String, Arc<Mutex<ChannelStrip>>>,
-    settings: &StripSettings,
-) {
+fn apply_to_strips(strips: &HashMap<String, Arc<Mutex<ChannelStrip>>>, settings: &StripSettings) {
     for strip in strips.values() {
         strip.locked().apply_master(settings);
     }

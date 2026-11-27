@@ -23,18 +23,13 @@ import {
   overviewItem,
   frameGuttersItem
 } from '@renderer/utils/timelineItems';
-import {
-  MASTER_ROW_ID,
-  isMasterLaneKey,
-  type DeckId,
-  type DeckLaneKey
-} from '@renderer/utils/types';
+import { FILTER_VALUE } from '@renderer/utils/sessionCore';
+import { MASTER_ROW_ID, type DeckId } from '@renderer/utils/types';
 import type {
   Clip,
   LoadedSpan,
   DeckLanes,
   MasterLanes,
-  MasterLaneKey,
   EditableLaneKey,
   LanePoint
 } from '@renderer/utils/types';
@@ -51,8 +46,8 @@ export type SceneInput = {
   playheadMs: number;
   durationMs: number;
   editMode: boolean;
-  lanesFor: (deck: string) => DeckLaneKey[];
-  masterLanesFor: () => MasterLaneKey[];
+  lanesFor: (deck: string) => EditableLaneKey[];
+  masterLanesFor: () => EditableLaneKey[];
   laneHeightFor: (deck: string, key: EditableLaneKey) => number;
   waveformHeightFor: (deck: string) => number;
   openLaneFor: (deck: string) => EditableLaneKey | null;
@@ -108,14 +103,13 @@ export function buildScene(input: SceneInput): SceneResult {
 
   const items: SceneItem[] = [];
 
-  const openMaster = input.openLaneFor(MASTER_ROW_ID);
   items.push(
     masterChromeItem(
       masterTop,
       masterHeight,
       masterSublanes,
       input.laneLabel,
-      openMaster !== null && isMasterLaneKey(openMaster) ? openMaster : null
+      input.openLaneFor(MASTER_ROW_ID)
     )
   );
   for (const lane of masterSublanes) {
@@ -181,7 +175,7 @@ export function buildScene(input: SceneInput): SceneResult {
           )
         );
       }
-      if (lane.key === 'filter') {
+      if (lane.key === FILTER_VALUE) {
         for (const span of input.deckLanes[deck]?.filterActive ?? []) {
           items.push(filterRegionItem(lane, deck, span));
         }

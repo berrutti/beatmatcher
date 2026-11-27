@@ -88,46 +88,30 @@
       <div v-if="store.playlists.length === 0" class="collection__empty">
         {{ $t('browser.noPlaylists') }}
       </div>
-      <!-- Fixed, non-resizable, non-reorderable columns: this list never
-           grows past title + track count, so column customization would be
-           pure overhead. -->
-      <Table v-else>
-        <template #colgroup>
-          <col />
-          <col :style="{ width: PLAYLIST_TRACK_COUNT_WIDTH + 'px' }" />
-          <col :style="{ width: TABLE_CHROME_WIDTH.remove + 'px' }" />
-        </template>
-        <template #header>
-          <TableHeaderCell>{{ $t('browser.colTitle') }}</TableHeaderCell>
-          <TableHeaderCell>{{ $t('browser.colTracks') }}</TableHeaderCell>
-          <TableHeaderCell></TableHeaderCell>
-        </template>
-        <tr
+      <template v-else>
+        <div
           v-for="playlist in store.playlists"
           :key="playlist.id"
-          class="collection__row collection__item--playlist"
+          class="collection__item collection__item--playlist"
           :class="{ 'collection__item--cursor': isCursor(playlist.id) }"
           :data-row-key="playlist.id"
           @click="openPlaylist(playlist.id)"
         >
-          <td class="collection__td collection__td--title">
-            <span class="collection__item-name" v-tooltip="playlist.name">{{ playlist.name }}</span>
-          </td>
-          <td class="collection__td collection__td--bpm">
-            {{ $t('browser.trackCount', playlist.paths.length) }}
-          </td>
-          <td class="collection__td collection__td--remove">
-            <button
-              class="collection__item-remove"
-              tabindex="-1"
-              @click.stop="pendingDeletePlaylistId = playlist.id"
-            >
-              ✕
-            </button>
-          </td>
-          <td class="collection__td"></td>
-        </tr>
-      </Table>
+          <span class="collection__playlist-name" v-tooltip="playlist.name">{{
+            playlist.name
+          }}</span>
+          <span class="collection__playlist-count"
+            >({{ $t('browser.trackCount', playlist.paths.length) }})</span
+          >
+          <button
+            class="collection__item-remove"
+            tabindex="-1"
+            @click.stop="pendingDeletePlaylistId = playlist.id"
+          >
+            ✕
+          </button>
+        </div>
+      </template>
     </div>
 
     <PlaylistDetailView v-else :playlist-id="activePlaylistId" />
@@ -160,10 +144,7 @@ import { useBrowseStore } from '@renderer/stores/browse';
 import { useRowCursor } from '@renderer/composables/useRowCursor';
 import { matchesTrackQuery } from '@renderer/utils/trackSearch';
 import { displayName } from '@renderer/utils/trackDisplay';
-import { TABLE_CHROME_WIDTH } from '@renderer/composables/useColumnResize';
 import Search from '@renderer/components/collection/Search.vue';
-import Table from '@renderer/components/collection/Table.vue';
-import TableHeaderCell from '@renderer/components/collection/TableHeaderCell.vue';
 import ConfirmModal from '@renderer/components/modals/ConfirmModal.vue';
 import AllTracksView from '@renderer/components/collection/AllTracksView.vue';
 import PlaylistDetailView from '@renderer/components/collection/PlaylistDetailView.vue';
@@ -198,10 +179,6 @@ const filteredTracks = computed(() => {
   if (!q.trim()) return store.tracks;
   return store.tracks.filter((t) => matchesTrackQuery(t, displayName(t.name), q));
 });
-
-// Unrelated to the pinned bpm width it happens to match: this table has no
-// column customization at all.
-const PLAYLIST_TRACK_COUNT_WIDTH = 55;
 
 function confirmClear() {
   store.clearAll();
@@ -532,19 +509,22 @@ async function openFolderDialog() {
   cursor: pointer;
 }
 
-.collection__item-name {
-  flex: 1;
+.collection__playlist-name {
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
   color: var(--color-text);
 }
 
-.collection__item-bpm {
-  color: var(--color-muted);
-  font-size: 0.9em;
-  white-space: nowrap;
-  letter-spacing: 0.02em;
+.collection__playlist-count {
+  flex: none;
+  font-weight: 700;
+  color: var(--color-text);
+}
+
+.collection__item--playlist .collection__item-remove {
+  margin-left: auto;
 }
 
 .collection__td--added {
@@ -575,15 +555,7 @@ async function openFolderDialog() {
   cursor: default;
 }
 
-.collection__item--analyzing .collection__item-name {
-  opacity: 0.5;
-}
-
 .collection__item--played {
-  color: var(--color-muted);
-}
-
-.collection__item--played .collection__item-name {
   color: var(--color-muted);
 }
 
@@ -778,33 +750,87 @@ async function openFolderDialog() {
 }
 
 .collection__add-section {
+  position: relative;
   border-top: 1px solid var(--color-border);
   flex-shrink: 0;
 }
 
+.collection__add-resize {
+  position: absolute;
+  top: -4px;
+  left: 0;
+  right: 0;
+  height: 7px;
+  z-index: 2;
+  cursor: row-resize;
+}
+
+.collection__add-resize:hover {
+  background: var(--color-border-hover);
+}
+
+.collection__add-section--open {
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.collection__add-bar {
+  display: flex;
+  align-items: center;
+  gap: 0.6em;
+  padding: 6px 4px;
+}
+
 .collection__add-toggle {
-  width: 100%;
+  flex: none;
   background: transparent;
-  border: none;
+  border: 1px solid var(--color-border);
   color: var(--color-muted);
   font-family: var(--font);
   font-size: 0.75em;
   letter-spacing: 0.02em;
-  padding: 0.6em 1em;
+  height: 22px;
+  padding: 0 0.7em;
+  display: flex;
+  align-items: center;
+  border-radius: 3px;
   cursor: pointer;
-  text-align: left;
-  display: block;
   text-transform: uppercase;
 }
 
 .collection__add-toggle:hover {
+  border-color: var(--color-border-hover);
   color: var(--color-text);
+  background: var(--toggle-hover-fill);
+}
+
+.collection__add-chevron {
+  font-size: 1.4em;
+  line-height: 1;
+  margin-right: 0.3em;
 }
 
 .collection__add-body {
   border-top: 1px solid var(--color-border);
-  max-height: 200px;
+  flex: 1;
+  min-height: 0;
   overflow-y: auto;
+  overflow-x: hidden;
+  scrollbar-gutter: stable;
+}
+
+.collection__playlist-track--insert-before > td {
+  box-shadow: inset 0 2px 0 var(--color-text);
+}
+
+.collection__playlist-track--insert-after > td {
+  box-shadow: inset 0 -2px 0 var(--color-text);
+}
+
+.collection__list--drop-target {
+  outline: 2px dashed var(--color-muted);
+  outline-offset: -4px;
 }
 
 .collection__drag-ghost {

@@ -162,6 +162,7 @@ A `ChannelStrip` is not a fixed chain. `session_core::MixerManifest` describes i
 - **`process_cue` taps before the `cue_tap` slot**, so the headphone feed is everything up to that point. The crossfader is applied after it, which is why a deck faded away is still audible in headphones.
 - **A slot carries its voicing**, the frequencies and Q its unit is built with (`Voicing` in `param.rs`). Two EQs on the same dB scale sound different because of it, so it is hashed like the ranges. `make_unit` refuses a slot voiced for a different unit.
 - **EQ bands share their param names across mixers.** The three-band's middle band is `highMid`, so a controller mapping naming `eq/low`, `eq/highMid` and `eq/high` drives a three-band and a four-band EQ unchanged, and only the four-band's `lowMid` goes unmapped.
+- **Every automatable param is a timeline lane.** `EditableLane::all` lists them from the manifest, keyed by `slot/param`, with `rate` and `jog` after the deck params, and the frontend reads the list through `laneKeys`. A param a manifest gains is drawable once each locale names it under `session.lanes`.
 - **`content_hash` covers everything that changes what a `set_param` means.** `resolve_manifest` refuses a session whose mixer this build does not have or has since changed, and the shipped hashes are pinned by test because a `.bms` on disk carries them.
 
 ## Changing mixer at runtime

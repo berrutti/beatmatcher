@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { targetIndexAt } from '../dropIndex';
+import { insertIndexAt, targetIndexAt } from '../dropIndex';
 
 const CONTENT_TOP = 0;
 const ROW = 32;
@@ -49,5 +49,31 @@ describe('a dragged row lands under the point it was picked up by', () => {
 
   it('answers with no row height rather than dividing by zero', () => {
     expect(targetIndexAt(100, AT_CENTER, CONTENT_TOP, 0, COUNT)).toBe(0);
+  });
+});
+
+describe('a track dropped from outside lands in the gap nearest the pointer', () => {
+  const FIRST_ROW_TOP = 100;
+
+  function gapFor(pointerY: number): number {
+    return insertIndexAt(FIRST_ROW_TOP + pointerY, FIRST_ROW_TOP, ROW, COUNT);
+  }
+
+  it('goes above a row from its upper half and below it from its lower half', () => {
+    expect(gapFor(2 * ROW + 2)).toBe(2);
+    expect(gapFor(2 * ROW + ROW - 2)).toBe(3);
+  });
+
+  it('can land past the last row, at the end of the list', () => {
+    expect(gapFor(COUNT * ROW + 40)).toBe(COUNT);
+  });
+
+  it('clamps above the first row to the start of the list', () => {
+    expect(gapFor(-200)).toBe(0);
+  });
+
+  it('appends when there are no rows to measure', () => {
+    expect(insertIndexAt(300, FIRST_ROW_TOP, 0, 0)).toBe(0);
+    expect(insertIndexAt(300, FIRST_ROW_TOP, 0, COUNT)).toBe(COUNT);
   });
 });

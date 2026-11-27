@@ -40,7 +40,7 @@ vi.mock('@renderer/stores/mixer', () => ({
   useMixerStore: () => ({ playedPaths: new Set() })
 }));
 
-import { useCollectionStore } from '@renderer/stores/collection';
+import { useCollectionStore, isMetadataField } from '@renderer/stores/collection';
 import PlaylistDetailView from '../PlaylistDetailView.vue';
 
 async function flush() {
@@ -217,5 +217,144 @@ describe('PlaylistDetailView: the two drags share no handler', () => {
     expect(store.draggingPath, 'a grip press must not arm the deck drag').toBe(null);
     expect(wrapper.find('.collection__playlist-track--dragging').exists()).toBe(true);
     window.dispatchEvent(new PointerEvent('pointerup', { bubbles: true }));
+  });
+});
+
+const RESULT_PATH = '/music/kombe.mp3';
+
+function pathsIn(args: unknown): unknown[] {
+  if (typeof args !== 'object' || args === null || !('paths' in args)) return [];
+  return Array.isArray(args.paths) ? args.paths : [];
+}
+
+function pathIn(args: unknown): unknown {
+  return typeof args === 'object' && args !== null && 'path' in args ? args.path : null;
+}
+
+async function mountWithAResult(morePaths: string[] = []) {
+  mockedInvoke.mockImplementation(async (cmd: string, args?: unknown) => {
+    if (cmd === 'files_info') return pathsIn(args).map(() => 1000);
+    if (cmd === 'analyze_track') return { bpm: 128, silenceEnd: 0.5 };
+    if (cmd === 'read_track_tags') {
+      return pathIn(args) === RESULT_PATH
+        ? { title: 'Emerging Markets', artist: 'Kombé' }
+        : { title: null, artist: null };
+    }
+    throw new Error(`unexpected invoke: ${cmd}`);
+  });
+
+  const store = useCollectionStore();
+  await store.addFilesFromPaths(['/music/track.mp3', RESULT_PATH, ...morePaths]);
+  await flush();
+  for (const track of store.tracks) {
+    store.analyzeTrack(track.id);
+    await flush();
+  }
+
+  store.createPlaylist('Test playlist');
+  const playlist = store.playlists[store.playlists.length - 1];
+  store.addToPlaylist(playlist.id, '/music/track.mp3');
+
+  const wrapper = mount(PlaylistDetailView, {
+    props: { playlistId: playlist.id },
+    global: {
+      plugins: [i18n],
+      directives: { tooltip: vTooltip },
+      stubs: {
+        Buttons: true,
+        BpmModal: true,
+        ConfirmModal: true,
+        TrackBpmCell: true,
+        TrackContextMenu: true,
+        ColumnVisibilityMenu: true
+      }
+    }
+  });
+  await wrapper.find('.collection__add-toggle').trigger('click');
+
+  return { wrapper, store, playlist };
+}
+
+describe('PlaylistDetailView: adding tracks', () => {
+  beforeEach(() => {
+    setActivePinia(createPinia());
+    vi.clearAllMocks();
+  });
+
+  it('finds a track by its artist, typed without the accent', async () => {
+    const { wrapper } = await mountWithAResult();
+
+    await wrapper.find('.search__input').setValue('kombe');
+
+    const names = wrapper.findAll('.collection__add-body .collection__meta-value--title');
+    expect(names.map((name) => name.text())).toEqual(['Emerging Markets']);
+  });
+
+  it('shows a result in the columns the track list shows', async () => {
+    const { wrapper, store } = await mountWithAResult();
+
+    const cells = wrapper
+      .find('.collection__add-body .collection__row')
+      .findAll('.collection__meta-value')
+      .map((cell) => cell.text());
+
+    const metadataColumns = store.orderedVisibleColumns.filter(isMetadataField);
+    expect(cells).toHaveLength(metadataColumns.length);
+    expect(cells).toContain('Kombé');
+  });
+
+  it('says a search found nothing rather than that every track is in the playlist', async () => {
+    const { wrapper } = await mountWithAResult();
+
+    await wrapper.find('.search__input').setValue('nothing like this');
+
+    expect(wrapper.find('.collection__add-body .collection__empty').text()).toBe(
+      i18n.global.t('browser.noResults')
+    );
+  });
+
+  it('builds only the result rows on screen, however many tracks match', async () => {
+    const morePaths = Array.from({ length: 40 }, (_, index) => `/music/more-${index}.mp3`);
+    const { wrapper } = await mountWithAResult(morePaths);
+
+    const built = wrapper.findAll('.collection__add-body .collection__row').length;
+    expect(built).toBeGreaterThan(0);
+    expect(built).toBeLessThan(morePaths.length);
+    expect(wrapper.find('.collection__add-body td[colspan]').exists()).toBe(true);
+  });
+
+  it('adds a result dragged onto the playlist', async () => {
+    const { wrapper, playlist } = await mountWithAResult();
+    const row = wrapper.find('.collection__add-body .collection__row');
+    const playlistRow = wrapper.find('.collection__playlist-track');
+    const pointAt = vi.spyOn(document, 'elementFromPoint').mockReturnValue(playlistRow.element);
+
+    row
+      .find('.collection__meta-value--title')
+      .element.dispatchEvent(
+        new PointerEvent('pointerdown', { button: 0, bubbles: true, clientX: 10, clientY: 10 })
+      );
+    window.dispatchEvent(new PointerEvent('pointermove', { clientX: 200, clientY: 200 }));
+    window.dispatchEvent(new PointerEvent('pointerup', { clientX: 200, clientY: 200 }));
+
+    expect(playlist.paths).toEqual(['/music/track.mp3', RESULT_PATH]);
+    pointAt.mockRestore();
+  });
+
+  it('leaves the playlist alone when a result is dropped outside it', async () => {
+    const { wrapper, playlist } = await mountWithAResult();
+    const row = wrapper.find('.collection__add-body .collection__row');
+    const pointAt = vi.spyOn(document, 'elementFromPoint').mockReturnValue(row.element);
+
+    row
+      .find('.collection__meta-value--title')
+      .element.dispatchEvent(
+        new PointerEvent('pointerdown', { button: 0, bubbles: true, clientX: 10, clientY: 10 })
+      );
+    window.dispatchEvent(new PointerEvent('pointermove', { clientX: 200, clientY: 200 }));
+    window.dispatchEvent(new PointerEvent('pointerup', { clientX: 200, clientY: 200 }));
+
+    expect(playlist.paths).toEqual(['/music/track.mp3']);
+    pointAt.mockRestore();
   });
 });

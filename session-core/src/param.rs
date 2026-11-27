@@ -205,6 +205,13 @@ impl MixerManifest {
         self.master.iter().find(|entry| entry.slot == slot)
     }
 
+    pub fn slots(&self, scope: ParamScope) -> &'static [SlotDescriptor] {
+        match scope {
+            ParamScope::Deck => self.strip,
+            ParamScope::Master => self.master,
+        }
+    }
+
     pub fn descriptor(
         &self,
         scope: ParamScope,
@@ -293,6 +300,27 @@ pub enum ParamScope {
     Master,
 }
 
+impl ParamScope {
+    pub fn id(self) -> &'static str {
+        match self {
+            Self::Deck => "deck",
+            Self::Master => "master",
+        }
+    }
+
+    pub fn from_id(id: &str) -> Option<Self> {
+        match id {
+            "deck" => Some(Self::Deck),
+            "master" => Some(Self::Master),
+            _ => None,
+        }
+    }
+}
+
+pub fn param_key(slot: &str, param: &str) -> String {
+    format!("{slot}/{param}")
+}
+
 pub static MANIFESTS: &[&MixerManifest] = &[&CLASSIC_3BAND, &CLASSIC_4BAND];
 
 pub fn manifest_by_id(id: &str) -> Option<&'static MixerManifest> {
@@ -341,9 +369,9 @@ impl MixerManifest {
     pub fn content_hash(&self) -> String {
         let mut hash = fnv_bytes(FNV_OFFSET, self.id.as_bytes());
         hash = fnv_bytes(hash, self.cue_tap.as_bytes());
-        for (scope, slots) in [("deck", self.strip), ("master", self.master)] {
-            hash = fnv_bytes(hash, scope.as_bytes());
-            for slot in slots {
+        for scope in [ParamScope::Deck, ParamScope::Master] {
+            hash = fnv_bytes(hash, scope.id().as_bytes());
+            for slot in self.slots(scope) {
                 hash = fnv_bytes(hash, slot.slot.as_bytes());
                 hash = fnv_bytes(hash, slot.unit_id.as_bytes());
                 hash = slot.voicing.hashed_into(hash);
@@ -441,12 +469,12 @@ const REVERB_SLOT: SlotDescriptor = SlotDescriptor {
     voicing: Voicing::None,
     params: &[ParamDescriptor {
         id: "tail",
-        min: 200.0,
+        min: 100.0,
         max: 10_000.0,
-        default: 2_000.0,
+        default: 100.0,
         step: 10.0,
         unit: ParamUnit::Milliseconds,
-        taper: Taper::Logarithmic,
+        taper: Taper::Linear,
         dead_zone: None,
         automatable: true,
     }],
@@ -487,12 +515,6 @@ const XFADER_SLOT: SlotDescriptor = SlotDescriptor {
         automatable: true,
     }],
 };
-
-/// The crossfader's own descriptor, reachable even from a manifest whose master has
-/// no crossfader slot, so the editor can draw the lane for every session.
-pub fn xfader_position_descriptor() -> &'static ParamDescriptor {
-    &XFADER_SLOT.params[0]
-}
 
 /// Which crossfader bus a strip is multiplied by. `Thru` is the default so a
 /// session that predates the crossfader, or never assigns one, is unaffected.
@@ -924,8 +946,8 @@ mod tests {
     #[test]
     fn every_shipped_manifest_keeps_the_hash_its_sessions_carry() {
         let pinned: &[(&str, &str)] = &[
-            ("classic-3band", "3cf34a740bef3ce8"),
-            ("classic-4band", "4a8d9895950238aa"),
+            ("classic-3band", "e86aac66d62752ce"),
+            ("classic-4band", "823fb357f66694bc"),
         ];
         let shipped: Vec<&str> = MANIFESTS.iter().map(|manifest| manifest.id).collect();
         let listed: Vec<&str> = pinned.iter().map(|(id, _)| *id).collect();
@@ -1102,19 +1124,18 @@ mod tests {
         }
     }
 
+    fn lane(key: &str, manifest: &'static MixerManifest) -> EditableLane {
+        EditableLane::from_key(key, manifest).unwrap_or_else(|| panic!("{key} on {}", manifest.id))
+    }
+
     #[test]
-    fn every_mixer_lane_outside_the_eq_resolves_to_a_descriptor() {
+    fn every_param_lane_resolves_to_a_descriptor() {
         for manifest in MANIFESTS {
-            for lane in EditableLane::ALL {
-                let Some((slot, _)) = lane.slot_param() else {
-                    continue;
-                };
-                if slot == "eq" {
-                    continue;
-                }
-                assert!(
+            for lane in EditableLane::all(manifest) {
+                assert_eq!(
                     lane.descriptor(manifest).is_some(),
-                    "{} addresses a slot/param '{}' does not have",
+                    lane.slot_param().is_some(),
+                    "{} on {}",
                     lane.key(),
                     manifest.id
                 );
@@ -1125,7 +1146,7 @@ mod tests {
     #[test]
     fn every_mixer_resolves_the_crossfader_lane_to_its_own_range() {
         for manifest in MANIFESTS {
-            let spec = lane_spec_for(EditableLane::Xfader, manifest, None, None);
+            let spec = lane_spec_for(lane("xfader/position", manifest), manifest, None, None);
             assert_eq!((spec.min, spec.max), (-1.0, 1.0), "{}", manifest.id);
             assert_eq!(spec.default_value, 0.0, "{}", manifest.id);
         }
@@ -1133,33 +1154,35 @@ mod tests {
 
     #[test]
     fn lane_specs_carry_the_published_ranges() {
-        let cases: &[(EditableLane, f64, f64, f64)] = &[
-            (EditableLane::Gain, 0.0, 1.0, 1.0),
-            (EditableLane::EqLow, -26.0, 6.0, 0.0),
-            (EditableLane::EqLowMid, -26.0, 6.0, 0.0),
-            (EditableLane::EqHighMid, -26.0, 6.0, 0.0),
-            (EditableLane::EqHigh, -26.0, 6.0, 0.0),
-            (EditableLane::Filter, -1.0, 1.0, 0.0),
-            (EditableLane::Rate, 0.92, 1.08, 1.0),
-            (
-                EditableLane::MasterGain,
-                0.0,
-                1.0,
-                crate::DEFAULT_MASTER_GAIN as f64,
-            ),
+        let cases: &[(&str, f64, f64, f64)] = &[
+            ("fader/gain", 0.0, 1.0, 1.0),
+            ("eq/low", -26.0, 6.0, 0.0),
+            ("eq/lowMid", -26.0, 6.0, 0.0),
+            ("eq/highMid", -26.0, 6.0, 0.0),
+            ("eq/high", -26.0, 6.0, 0.0),
+            ("filter/value", -1.0, 1.0, 0.0),
+            ("send/amount", 0.0, 1.0, 0.0),
+            ("rate", 0.92, 1.08, 1.0),
+            ("gain/gain", 0.0, 1.0, crate::DEFAULT_MASTER_GAIN as f64),
+            ("reverb/tail", 100.0, 10_000.0, 100.0),
         ];
-        for (lane, min, max, default) in cases {
-            let spec = lane_spec_for(*lane, &CLASSIC_4BAND, None, None);
-            assert_eq!(spec.min, *min, "{} min", lane.key());
-            assert_eq!(spec.max, *max, "{} max", lane.key());
-            assert_eq!(spec.default_value, *default, "{} default", lane.key());
+        for (key, min, max, default) in cases {
+            let spec = lane_spec_for(lane(key, &CLASSIC_4BAND), &CLASSIC_4BAND, None, None);
+            assert_eq!(spec.min, *min, "{key} min");
+            assert_eq!(spec.max, *max, "{key} max");
+            assert_eq!(spec.default_value, *default, "{key} default");
         }
     }
 
     #[test]
     fn a_lane_takes_its_range_from_the_mixer_it_is_asked_for() {
-        let live = lane_spec_for(EditableLane::EqLowMid, &CLASSIC_4BAND, None, None);
-        let older = lane_spec_for(EditableLane::EqLowMid, &OLDER, None, None);
+        let live = lane_spec_for(
+            lane("eq/lowMid", &CLASSIC_4BAND),
+            &CLASSIC_4BAND,
+            None,
+            None,
+        );
+        let older = lane_spec_for(lane("eq/lowMid", &OLDER), &OLDER, None, None);
 
         assert_eq!((live.min, live.max), (crate::EQ_MIN_DB, crate::EQ_MAX_DB));
         assert_eq!((older.min, older.max), (live.min, live.max));
@@ -1257,7 +1280,7 @@ mod tests {
     #[test]
     fn every_lane_has_display_metadata() {
         for manifest in MANIFESTS {
-            for lane in EditableLane::ALL {
+            for lane in EditableLane::all(manifest) {
                 let display = lane.display(manifest);
                 assert!(
                     !display.unit.is_empty(),
@@ -1355,8 +1378,16 @@ mod tests {
     #[test]
     fn every_param_spans_the_whole_travel() {
         for param in every_positional_param() {
-            assert!(param.to_unit_interval(param.min).abs() < 1e-9, "{}", param.id);
-            assert!((param.to_unit_interval(param.max) - 1.0).abs() < 1e-9, "{}", param.id);
+            assert!(
+                param.to_unit_interval(param.min).abs() < 1e-9,
+                "{}",
+                param.id
+            );
+            assert!(
+                (param.to_unit_interval(param.max) - 1.0).abs() < 1e-9,
+                "{}",
+                param.id
+            );
             assert_eq!(param.from_unit_interval(0.0), param.min, "{}", param.id);
             assert_eq!(param.from_unit_interval(1.0), param.max, "{}", param.id);
         }
@@ -1375,11 +1406,11 @@ mod tests {
 
     #[test]
     fn a_log_taper_widens_each_tenth_of_the_travel_over_the_last() {
-        let tail = CLASSIC_4BAND
-            .descriptor(ParamScope::Master, "reverb", "tail")
-            .expect("reverb/tail");
+        let resonance = CLASSIC_4BAND
+            .descriptor(ParamScope::Master, "filter", "resonance")
+            .expect("filter/resonance");
         let values: Vec<f64> = (0..=10)
-            .map(|tenth| tail.from_unit_interval(f64::from(tenth) / 10.0))
+            .map(|tenth| resonance.from_unit_interval(f64::from(tenth) / 10.0))
             .collect();
         let widths: Vec<f64> = values.windows(2).map(|pair| pair[1] - pair[0]).collect();
         for pair in widths.windows(2) {

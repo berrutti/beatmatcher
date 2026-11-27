@@ -1,9 +1,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import type { SceneItem, ViewContext } from '@renderer/utils/timelineEngine';
-import type { DeckId } from '@renderer/utils/types';
+import type { DeckId, EditableLaneKey } from '@renderer/utils/types';
 import { LABEL_W } from '@renderer/utils/timelineDraw';
-import type { DeckLaneKey } from '@renderer/utils/types';
-import type { MasterLaneKey } from '@renderer/utils/types';
 
 // Tag the row-divider item so we can locate it in the composed scene.
 vi.mock('@renderer/utils/timelineItems', async (importOriginal) => {
@@ -34,20 +32,20 @@ const vc = {
   xToMs: (x: number) => x
 } as ViewContext;
 
-function input(overlays: SceneItem[], masterLane: MasterLaneKey = 'masterGain'): SceneInput {
+function input(overlays: SceneItem[], masterLane: EditableLaneKey = 'gain/gain'): SceneInput {
   return {
     vc,
     decks: ['A'] as DeckId[],
     clips: [],
     loadedSpans: [],
     deckLanes: {},
-    masterLanes: { gain: [], xfader: [] },
+    masterLanes: { params: {} },
     deckJog: {},
     waveforms: new Map(),
     playheadMs: 0,
     durationMs: 1000,
     editMode: false,
-    lanesFor: () => ['filter'] as DeckLaneKey[],
+    lanesFor: () => ['filter/value'],
     masterLanesFor: () => [masterLane],
     laneHeightFor: () => 64,
     waveformHeightFor: () => 80,
@@ -83,15 +81,15 @@ describe('the master row', () => {
   });
 
   it('reports the lane on display, not a fixed one', () => {
-    const gain = buildScene(input([], 'masterGain'));
-    const xfader = buildScene(input([], 'xfader'));
+    const gain = buildScene(input([], 'gain/gain'));
+    const xfader = buildScene(input([], 'xfader/position'));
     const trackX = LABEL_W + 10;
 
     expect(hitsAt(gain.items, trackX, insideMasterRow)).toContainEqual(
-      expect.objectContaining({ target: 'lane', deck: 'master', part: 'masterGain' })
+      expect.objectContaining({ target: 'lane', deck: 'master', part: 'gain/gain' })
     );
     expect(hitsAt(xfader.items, trackX, insideMasterRow)).toContainEqual(
-      expect.objectContaining({ target: 'lane', deck: 'master', part: 'xfader' })
+      expect.objectContaining({ target: 'lane', deck: 'master', part: 'xfader/position' })
     );
   });
 });
@@ -101,7 +99,7 @@ describe('the jog lane', () => {
     return {
       ...input([]),
       editMode: true,
-      lanesFor: () => ['jog'] as DeckLaneKey[],
+      lanesFor: () => ['jog'],
       deckJog: {
         A: [
           { ms: 0, value: 0 },
@@ -159,7 +157,7 @@ describe('the master row sizes like any other', () => {
   it('takes each lane height from storage and pushes the deck rows below the stack', () => {
     const stacked: SceneInput = {
       ...input([]),
-      masterLanesFor: () => ['masterGain', 'xfader'],
+      masterLanesFor: () => ['gain/gain', 'xfader/position'],
       laneHeightFor: () => 70
     };
 
@@ -171,7 +169,7 @@ describe('the master row sizes like any other', () => {
   it('offers a separator under each master lane, so either can be dragged', () => {
     const stacked: SceneInput = {
       ...input([]),
-      masterLanesFor: () => ['masterGain', 'xfader'],
+      masterLanesFor: () => ['gain/gain', 'xfader/position'],
       laneHeightFor: () => 70
     };
 
@@ -182,7 +180,7 @@ describe('the master row sizes like any other', () => {
         .find((hit) => hit?.target === 'laneSeparator');
 
     expect(separatorAt(16 + 70)?.deck).toBe('master');
-    expect(separatorAt(16 + 70)?.data).toBe('masterGain');
-    expect(separatorAt(16 + 140)?.data).toBe('xfader');
+    expect(separatorAt(16 + 70)?.data).toBe('gain/gain');
+    expect(separatorAt(16 + 140)?.data).toBe('xfader/position');
   });
 });

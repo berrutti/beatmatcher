@@ -70,7 +70,7 @@ function sessionContent(...trackPaths: string[]): string {
   return JSON.stringify({
     version: 1,
     startedAt: '2026-06-11T00:00:00Z',
-    mixer: { id: 'classic-4band', hash: '4a8d9895950238aa' },
+    mixer: { id: 'classic-4band', hash: '823fb357f66694bc' },
     events: [
       ...trackPaths.map((path, i) => ({
         elapsed_ms: 0,
@@ -217,7 +217,7 @@ describe('edits rejected by session-core', () => {
 
     await editStore.commitGesture(
       'A',
-      'gain',
+      'fader/gain',
       [
         { ms: 1000, value: 0.5 },
         { ms: 3000, value: 0.9 }
@@ -233,7 +233,7 @@ describe('edits rejected by session-core', () => {
 
     const before = store.session?.events;
     // Shorter than MIN_GESTURE_MS, so session-core returns its input.
-    await editStore.commitGesture('A', 'gain', [{ ms: 1000, value: 0.5 }], 1000, 1010);
+    await editStore.commitGesture('A', 'fader/gain', [{ ms: 1000, value: 0.5 }], 1000, 1010);
 
     expect(store.session?.events).toBe(before);
     expect(editStore.canUndo).toBe(false);

@@ -1,5 +1,5 @@
 use crate::event::SessionEvent;
-use crate::param::{MixerManifest, ParamDescriptor, ParamScope};
+use crate::param::{MixerManifest, ParamDescriptor, ParamScope, ParamUnit};
 use crate::timeline::{LanePoint, DEFAULT_RATE};
 use std::cmp::Ordering;
 use std::collections::HashMap;
@@ -17,7 +17,7 @@ pub const FILTER_DEAD_ZONE: f64 = 0.05;
 // has no descriptor to read these from.
 const RATE_MIN: f64 = 0.92;
 const RATE_MAX: f64 = 1.08;
-const RATE_UNIT: &str = "ratio";
+const RATE_UNIT: &str = "rate";
 const NUDGE_UNIT: &str = "percent";
 
 // What a hand can usefully draw. A wheel spike can exceed it, and the lane clips
@@ -33,109 +33,75 @@ pub struct LaneDisplay {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum EditableLane {
-    Gain,
-    EqLow,
-    EqLowMid,
-    EqHighMid,
-    EqHigh,
-    Filter,
+    Param {
+        scope: ParamScope,
+        slot: &'static str,
+        param: &'static str,
+    },
     Rate,
     Jog,
-    MasterGain,
-    Xfader,
 }
 
 impl EditableLane {
-    pub const ALL: [EditableLane; 10] = [
-        Self::Gain,
-        Self::Filter,
-        Self::Rate,
-        Self::Jog,
-        Self::EqLow,
-        Self::EqLowMid,
-        Self::EqHighMid,
-        Self::EqHigh,
-        Self::MasterGain,
-        Self::Xfader,
-    ];
+    pub fn all(mixer: &'static MixerManifest) -> Vec<EditableLane> {
+        let params = |scope: ParamScope| {
+            mixer.slots(scope).iter().flat_map(move |slot| {
+                slot.params
+                    .iter()
+                    .filter(|param| param.automatable)
+                    .map(move |param| Self::Param {
+                        scope,
+                        slot: slot.slot,
+                        param: param.id,
+                    })
+            })
+        };
+        params(ParamScope::Deck)
+            .chain([Self::Rate, Self::Jog])
+            .chain(params(ParamScope::Master))
+            .collect()
+    }
 
-    pub fn key(&self) -> &'static str {
+    pub fn key(&self) -> String {
         match self {
-            Self::Gain => "gain",
-            Self::EqLow => "eqLow",
-            Self::EqLowMid => "eqLowMid",
-            Self::EqHighMid => "eqHighMid",
-            Self::EqHigh => "eqHigh",
-            Self::Filter => "filter",
-            Self::Rate => "rate",
-            Self::Jog => "jog",
-            Self::MasterGain => "masterGain",
-            Self::Xfader => "xfader",
+            Self::Param { slot, param, .. } => crate::param_key(slot, param),
+            Self::Rate => "rate".to_string(),
+            Self::Jog => "jog".to_string(),
         }
     }
 
-    pub fn from_key(key: &str) -> Option<EditableLane> {
-        Self::ALL.into_iter().find(|lane| lane.key() == key)
+    pub fn from_key(key: &str, mixer: &'static MixerManifest) -> Option<EditableLane> {
+        Self::all(mixer).into_iter().find(|lane| lane.key() == key)
     }
 
     // None for the transport lanes, which are not mixer params.
     pub fn slot_param(&self) -> Option<(&'static str, &'static str)> {
-        Some(match self {
-            Self::Gain => ("fader", "gain"),
-            Self::EqLow => ("eq", "low"),
-            Self::EqLowMid => ("eq", "lowMid"),
-            Self::EqHighMid => ("eq", "highMid"),
-            Self::EqHigh => ("eq", "high"),
-            Self::Filter => ("filter", "value"),
-            Self::MasterGain => ("gain", "gain"),
-            Self::Xfader => ("xfader", "position"),
-            Self::Rate | Self::Jog => return None,
-        })
+        match self {
+            Self::Param { slot, param, .. } => Some((*slot, *param)),
+            Self::Rate | Self::Jog => None,
+        }
     }
 
     pub fn scope(&self) -> ParamScope {
         match self {
-            Self::MasterGain | Self::Xfader => ParamScope::Master,
-            _ => ParamScope::Deck,
+            Self::Param { scope, .. } => *scope,
+            Self::Rate | Self::Jog => ParamScope::Deck,
         }
     }
 
-    /// None for Rate, and for a lane the given mixer does not have: an eq lane
-    /// is only editable on a mixer that has an eq slot.
     pub fn descriptor(&self, mixer: &'static MixerManifest) -> Option<&'static ParamDescriptor> {
         let (slot, param) = self.slot_param()?;
         mixer.descriptor(self.scope(), slot, param)
     }
 
-    pub fn exists_on(&self, mixer: &'static MixerManifest) -> bool {
-        self.slot_param().is_none()
-            || self
-                .descriptor(mixer)
-                .or_else(|| self.canonical_descriptor())
-                .is_some()
-    }
-
-    /// Lets the frozen v1 manifests, which have no crossfader slot, still draw the lane.
-    fn canonical_descriptor(&self) -> Option<&'static ParamDescriptor> {
-        match self {
-            Self::Xfader => Some(crate::param::xfader_position_descriptor()),
-            _ => None,
-        }
-    }
-
     pub fn display(&self, mixer: &'static MixerManifest) -> LaneDisplay {
-        match self
-            .descriptor(mixer)
-            .or_else(|| self.canonical_descriptor())
-        {
-            Some(descriptor) => LaneDisplay {
-                unit: descriptor.unit.id(),
-            },
-            None => LaneDisplay {
-                unit: match self {
-                    Self::Jog => NUDGE_UNIT,
-                    _ => RATE_UNIT,
-                },
+        match self {
+            Self::Jog => LaneDisplay { unit: NUDGE_UNIT },
+            Self::Rate => LaneDisplay { unit: RATE_UNIT },
+            Self::Param { .. } => LaneDisplay {
+                unit: self
+                    .descriptor(mixer)
+                    .map_or(RATE_UNIT, |descriptor| descriptor.unit.id()),
             },
         }
     }
@@ -151,15 +117,10 @@ pub struct LaneSpec {
 
 // Epsilon stays here rather than on the descriptor: it is the gesture
 // decimation tolerance for the editor, not a property of the audio parameter.
-fn lane_epsilon(lane: EditableLane) -> f64 {
-    match lane {
-        EditableLane::EqLow
-        | EditableLane::EqLowMid
-        | EditableLane::EqHighMid
-        | EditableLane::EqHigh => 0.25,
-        EditableLane::Rate => 0.0005,
-        EditableLane::Jog => 0.1,
-        _ => 0.01,
+fn param_lane_epsilon(descriptor: &ParamDescriptor) -> f64 {
+    match descriptor.unit {
+        ParamUnit::Db => 0.25,
+        _ => descriptor.step,
     }
 }
 
@@ -169,7 +130,7 @@ pub fn rate_lane_spec(rate_min: Option<f64>, rate_max: Option<f64>) -> LaneSpec 
         min: rate_min.unwrap_or(RATE_MIN),
         max: rate_max.unwrap_or(RATE_MAX),
         default_value: DEFAULT_RATE,
-        epsilon: lane_epsilon(EditableLane::Rate),
+        epsilon: 0.0005,
     }
 }
 
@@ -179,7 +140,7 @@ fn jog_lane_spec() -> LaneSpec {
         min: NUDGE_MIN_PCT,
         max: NUDGE_MAX_PCT,
         default_value: 0.0,
-        epsilon: lane_epsilon(EditableLane::Jog),
+        epsilon: 0.1,
     }
 }
 
@@ -189,23 +150,21 @@ pub fn lane_spec_for(
     rate_min: Option<f64>,
     rate_max: Option<f64>,
 ) -> LaneSpec {
-    if lane == EditableLane::Jog {
-        return jog_lane_spec();
-    }
-    // Rate is the only remaining lane without a descriptor of its own.
-    // `every_mixer_lane_resolves_to_a_descriptor` stops a mixer lane landing here.
-    let Some(descriptor) = lane
-        .descriptor(mixer)
-        .or_else(|| lane.canonical_descriptor())
-    else {
-        return rate_lane_spec(rate_min, rate_max);
-    };
-    LaneSpec {
-        lane,
-        min: descriptor.min,
-        max: descriptor.max,
-        default_value: descriptor.default,
-        epsilon: lane_epsilon(lane),
+    match lane {
+        EditableLane::Jog => jog_lane_spec(),
+        EditableLane::Rate => rate_lane_spec(rate_min, rate_max),
+        EditableLane::Param { .. } => {
+            let descriptor = lane
+                .descriptor(mixer)
+                .expect("a param lane comes from the mixer it is asked about");
+            LaneSpec {
+                lane,
+                min: descriptor.min,
+                max: descriptor.max,
+                default_value: descriptor.default,
+                epsilon: param_lane_epsilon(descriptor),
+            }
+        }
     }
 }
 
@@ -838,19 +797,20 @@ mod tests {
     use super::*;
     use crate::param::CLASSIC_4BAND;
 
+    fn spec(key: &str) -> LaneSpec {
+        let lane = EditableLane::from_key(key, &CLASSIC_4BAND).expect(key);
+        lane_spec_for(lane, &CLASSIC_4BAND, None, None)
+    }
+
     #[test]
     fn every_eq_lane_keeps_points_at_one_tolerance() {
         for mixer in crate::param::MANIFESTS {
-            let tolerances: Vec<f64> = [
-                EditableLane::EqLow,
-                EditableLane::EqLowMid,
-                EditableLane::EqHighMid,
-                EditableLane::EqHigh,
-            ]
-            .into_iter()
-            .filter(|lane| lane.exists_on(mixer))
-            .map(|lane| lane_spec_for(lane, mixer, None, None).epsilon)
-            .collect();
+            let tolerances: Vec<f64> = EditableLane::all(mixer)
+                .into_iter()
+                .filter(|lane| matches!(lane.slot_param(), Some(("eq", _))))
+                .map(|lane| lane_spec_for(lane, mixer, None, None).epsilon)
+                .collect();
+            assert!(!tolerances.is_empty(), "{}", mixer.id);
             assert!(
                 tolerances.windows(2).all(|pair| pair[0] == pair[1]),
                 "{}: {tolerances:?}",
@@ -860,39 +820,62 @@ mod tests {
     }
 
     #[test]
-    fn every_lane_exists_on_the_four_band() {
-        for lane in EditableLane::ALL {
-            assert!(lane.exists_on(&CLASSIC_4BAND), "{}", lane.key());
+    fn every_automatable_param_has_a_lane() {
+        for mixer in crate::param::MANIFESTS {
+            for slot in mixer.strip.iter().chain(mixer.master) {
+                for param in slot.params {
+                    let key = crate::param_key(slot.slot, param.id);
+                    assert_eq!(
+                        EditableLane::from_key(&key, mixer).is_some(),
+                        param.automatable,
+                        "{key} on {}",
+                        mixer.id
+                    );
+                }
+            }
         }
     }
 
     #[test]
-    fn the_three_band_has_no_low_mid_lane_and_every_other() {
-        for lane in EditableLane::ALL {
-            assert_eq!(
-                lane.exists_on(&crate::param::CLASSIC_3BAND),
-                lane != EditableLane::EqLowMid,
-                "{}",
-                lane.key()
+    fn the_three_band_has_no_low_mid_lane() {
+        assert_eq!(
+            EditableLane::from_key("eq/lowMid", &crate::param::CLASSIC_3BAND),
+            None
+        );
+        assert!(EditableLane::from_key("eq/lowMid", &CLASSIC_4BAND).is_some());
+    }
+
+    #[test]
+    fn the_send_and_the_master_effects_have_lanes() {
+        for key in ["send/amount", "reverb/tail", "filter/resonance"] {
+            assert!(
+                EditableLane::from_key(key, &CLASSIC_4BAND).is_some(),
+                "{key}"
             );
         }
     }
 
     #[test]
     fn all_lanes_round_trip_through_their_key() {
-        let mut seen = Vec::new();
-        for lane in EditableLane::ALL {
-            let key = lane.key();
-            assert_eq!(
-                EditableLane::from_key(key),
-                Some(lane),
-                "round trip for {key}"
-            );
-            assert!(!seen.contains(&key), "duplicate lane key {key}");
-            seen.push(key);
+        for mixer in crate::param::MANIFESTS {
+            let mut seen = Vec::new();
+            for lane in EditableLane::all(mixer) {
+                let key = lane.key();
+                assert_eq!(
+                    EditableLane::from_key(&key, mixer),
+                    Some(lane),
+                    "round trip for {key} on {}",
+                    mixer.id
+                );
+                assert!(
+                    !seen.contains(&key),
+                    "duplicate lane key {key} on {}",
+                    mixer.id
+                );
+                seen.push(key);
+            }
+            assert_eq!(EditableLane::from_key("nope", mixer), None);
         }
-        assert_eq!(seen.len(), EditableLane::ALL.len());
-        assert_eq!(EditableLane::from_key("nope"), None);
     }
 
     fn make_event(ms: f64, event_type: &str, deck: &str) -> SessionEvent {
@@ -904,13 +887,13 @@ mod tests {
     }
 
     fn gain_at(events: &[SessionEvent], ms: f64) -> f64 {
-        let spec = lane_spec_for(EditableLane::Gain, &CLASSIC_4BAND, None, None);
+        let spec = spec("fader/gain");
         original_value_at(events, &spec, "A", ms)
     }
 
     #[test]
     fn splice_restores_value_when_points_are_unordered() {
-        let spec = lane_spec_for(EditableLane::Gain, &CLASSIC_4BAND, None, None);
+        let spec = spec("fader/gain");
         let events = vec![spec.make_event(0.0, 0.7, "A")];
         // Temporally last point is (500, 0.97). Last in input order is (100, 0.7),
         // which equals the value to restore.
@@ -992,7 +975,7 @@ mod tests {
 
     #[test]
     fn splice_gain_applies_inside_range_and_restores_after() {
-        let spec = lane_spec_for(EditableLane::Gain, &CLASSIC_4BAND, None, None);
+        let spec = spec("fader/gain");
         let events = vec![SessionEvent::param(1000.0, Some("A"), "fader", "gain", 0.8)];
         let points = vec![lane_point(5000.0, 0.4), lane_point(6000.0, 0.4)];
         let out = splice_lane_events(&events, &spec, "A", 5000.0, 8000.0, &points);
@@ -1003,7 +986,7 @@ mod tests {
 
     #[test]
     fn splice_rejects_too_short_gesture() {
-        let spec = lane_spec_for(EditableLane::Gain, &CLASSIC_4BAND, None, None);
+        let spec = spec("fader/gain");
         let events = vec![SessionEvent::param(0.0, Some("A"), "fader", "gain", 1.0)];
         let out = splice_lane_events(
             &events,
@@ -1018,7 +1001,7 @@ mod tests {
 
     #[test]
     fn a_drawn_filter_value_keeps_its_shape_through_the_dead_zone() {
-        let spec = lane_spec_for(EditableLane::Filter, &CLASSIC_4BAND, None, None);
+        let spec = spec("filter/value");
         assert!((spec.clamp_value(0.03) - 0.03).abs() < 1e-9);
         assert!((spec.clamp_value(0.5) - 0.5).abs() < 1e-9);
         assert_eq!(spec.clamp_value(2.0), 1.0);
@@ -1026,7 +1009,7 @@ mod tests {
 
     #[test]
     fn reset_lane_from_returns_the_lane_to_its_default() {
-        let spec = lane_spec_for(EditableLane::Filter, &CLASSIC_4BAND, None, None);
+        let spec = spec("filter/value");
         let events = splice_lane_events(
             &[],
             &spec,
@@ -1051,7 +1034,7 @@ mod tests {
 
     #[test]
     fn reset_lane_to_end_wipes_later_moves_even_from_a_flat_stretch() {
-        let spec = lane_spec_for(EditableLane::Filter, &CLASSIC_4BAND, None, None);
+        let spec = spec("filter/value");
         let events = splice_lane_events(
             &[],
             &spec,
@@ -1073,7 +1056,7 @@ mod tests {
 
     #[test]
     fn reset_lane_until_here_wipes_earlier_moves_and_keeps_the_rest() {
-        let spec = lane_spec_for(EditableLane::Filter, &CLASSIC_4BAND, None, None);
+        let spec = spec("filter/value");
         let events = splice_lane_events(
             &[],
             &spec,
@@ -1096,7 +1079,7 @@ mod tests {
 
     #[test]
     fn reset_lane_this_move_does_nothing_where_the_lane_is_already_at_its_default() {
-        let spec = lane_spec_for(EditableLane::Filter, &CLASSIC_4BAND, None, None);
+        let spec = spec("filter/value");
         let events = splice_lane_events(
             &[],
             &spec,
@@ -1113,7 +1096,7 @@ mod tests {
 
     #[test]
     fn reset_lane_this_move_flattens_the_whole_excursion_around_the_click() {
-        let spec = lane_spec_for(EditableLane::Filter, &CLASSIC_4BAND, None, None);
+        let spec = spec("filter/value");
         let events = splice_lane_events(
             &[],
             &spec,
@@ -1138,7 +1121,7 @@ mod tests {
 
     #[test]
     fn reset_lane_this_move_reaches_a_move_too_small_to_be_audible() {
-        let spec = lane_spec_for(EditableLane::Filter, &CLASSIC_4BAND, None, None);
+        let spec = spec("filter/value");
         let events = splice_lane_events(
             &[],
             &spec,
@@ -1159,7 +1142,7 @@ mod tests {
 
     #[test]
     fn reset_lane_this_move_takes_a_drop_recorded_on_the_same_millisecond() {
-        let spec = lane_spec_for(EditableLane::Filter, &CLASSIC_4BAND, None, None);
+        let spec = spec("filter/value");
         let events = vec![
             SessionEvent::param(1000.0, Some("A"), "filter", "value", 0.3),
             SessionEvent::param(4000.0, Some("A"), "filter", "value", 0.9),
@@ -1174,7 +1157,7 @@ mod tests {
 
     #[test]
     fn reset_lane_this_move_stops_at_a_crossing_no_event_landed_on() {
-        let spec = lane_spec_for(EditableLane::Filter, &CLASSIC_4BAND, None, None);
+        let spec = spec("filter/value");
         let events = splice_lane_events(
             &[],
             &spec,
@@ -1199,7 +1182,7 @@ mod tests {
 
     #[test]
     fn reset_lane_this_move_stops_where_the_curve_crosses_the_default() {
-        let spec = lane_spec_for(EditableLane::Filter, &CLASSIC_4BAND, None, None);
+        let spec = spec("filter/value");
         let events = splice_lane_events(
             &[],
             &spec,
@@ -1224,7 +1207,7 @@ mod tests {
 
     #[test]
     fn reset_lane_this_move_leaves_a_later_excursion_alone() {
-        let spec = lane_spec_for(EditableLane::Filter, &CLASSIC_4BAND, None, None);
+        let spec = spec("filter/value");
         let events = splice_lane_events(
             &[],
             &spec,
@@ -1583,8 +1566,9 @@ mod fuzz {
         let mut violations = 0u32;
         let mut examples: Vec<String> = Vec::new();
 
+        let lanes = EditableLane::all(&CLASSIC_4BAND);
         for round in 0..4000 {
-            let lane = EditableLane::ALL[round % EditableLane::ALL.len()];
+            let lane = lanes[round % lanes.len()];
             let spec = lane_spec_for(lane, &CLASSIC_4BAND, None, None);
             let pick = |seed: &mut u64| {
                 spec.min + (rng(seed) % 101) as f64 / 100.0 * (spec.max - spec.min)
