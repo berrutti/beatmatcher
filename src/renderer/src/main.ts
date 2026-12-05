@@ -12,6 +12,10 @@ import { vSliderReset } from '@renderer/directives/sliderReset';
 import { vMenuPlacement } from '@renderer/directives/menuPlacement';
 
 async function init() {
+  if (import.meta.env.DEV && import.meta.env.VITE_SCREENSHOTS) {
+    const { installScreenshotBackend } = await import('@renderer/screenshotBackend');
+    await installScreenshotBackend();
+  }
   await initSessionCore();
 
   const pinia = createPinia();
@@ -22,6 +26,11 @@ async function init() {
   app.directive('slider-reset', vSliderReset);
   app.directive('menu-placement', vMenuPlacement);
   app.mount('#app');
+
+  if (import.meta.env.DEV && import.meta.env.VITE_SCREENSHOTS) {
+    const { stageScreenshots } = await import('@renderer/screenshotStage');
+    await stageScreenshots();
+  }
 
   if (import.meta.hot) {
     import.meta.hot.dispose(() => {

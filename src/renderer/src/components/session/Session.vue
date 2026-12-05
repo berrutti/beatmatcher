@@ -61,6 +61,7 @@
         <SessionTimeline
           :duration-ms="session.durationMs"
           :clips="clips"
+          :blocks="blocks"
           :loaded-spans="loadedSpans"
           :playhead-ms="playheadMs"
           :deck-lanes="deckLanes"
@@ -147,7 +148,7 @@ const collection = useCollectionStore();
 const settingsStore = useSettingsStore();
 const { session: sessionRef } = storeToRefs(session);
 
-const { clips, loadedSpans, deckLanes, masterLanes, deckJog } = useSessionTimeline(
+const { clips, loadedSpans, deckLanes, masterLanes, deckJog, blocks } = useSessionTimeline(
   sessionRef,
   (path) => collection.getName(path),
   (path) => {

@@ -7,7 +7,7 @@ use std::sync::Arc;
 use tauri::{Emitter, Manager};
 
 /// Small enough that PROGRESS_INTERVAL decides the update rate, not the chunk size.
-const POINTS_PER_CHUNK: usize = 64;
+pub(crate) const POINTS_PER_CHUNK: usize = 64;
 /// One update a frame, so the waveform fills in smoothly instead of in visible blocks.
 const PROGRESS_INTERVAL: std::time::Duration = std::time::Duration::from_millis(16);
 
@@ -931,6 +931,13 @@ pub(crate) async fn get_spectral_waveform_region(
         .flat_map(|f| f.to_le_bytes())
         .collect();
     Ok(tauri::ipc::Response::new(bytes))
+}
+
+#[tauri::command]
+pub(crate) fn save_track_grids(
+    grids: std::collections::HashMap<String, crate::grids::TrackGrid>,
+) -> Result<(), String> {
+    crate::grids::save_grids(&grids)
 }
 
 #[tauri::command]

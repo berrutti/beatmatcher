@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <clipPath id="clip">
+    <circle cx="256" cy="256" r="256"/>
+  </clipPath>
+  <linearGradient id="tile" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0" stop-color="#2a2a2a"/>
+    <stop offset="1" stop-color="#0a0a0a"/>
+  </linearGradient>
+
+  <rect width="1024" height="1024" rx="224" ry="224" fill="url(#tile)"/>
+
+  <g transform="translate(160 160) scale(1.375)">
+    <path
+      d="M 0 256 C 80 256, 100 80, 180 80 C 260 80, 280 432, 360 432 C 440 432, 460 256, 512 256"
+      fill="none"
+      stroke="#f97316"
+      stroke-width="52"
+      stroke-linecap="round"
+      clip-path="url(#clip)"
+    />
+
+    <path
+      d="M 0 256 C 80 256, 100 432, 180 432 C 260 432, 280 80, 360 80 C 440 80, 460 256, 512 256"
+      fill="none"
+      stroke="#38bdf8"
+      stroke-width="52"
+      stroke-linecap="round"
+      clip-path="url(#clip)"
+    />
+  </g>
+</svg>

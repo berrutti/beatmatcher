@@ -28,7 +28,7 @@ function cursorFor(hit: Hit | null, editMode = true): string {
     isEditMode: () => editMode,
     durationMs: () => 1000,
     accentFor: () => '#ffffff',
-    requestRender: () => {},
+    requestOverlay: () => {},
     setCursor: () => {}
   };
   return useTimelineGestures(deps).cursorFor({ x: 50, y: 50 });
@@ -98,7 +98,7 @@ function gestureHarness(
     isEditMode: () => true,
     durationMs: () => 1000,
     accentFor: () => '#ffffff',
-    requestRender: () => {},
+    requestOverlay: () => {},
     setCursor: (cursor) => cursors.push(cursor)
   };
   return { gestures: useTimelineGestures(deps), intents, cursors };

@@ -1,5 +1,11 @@
 import type { SceneItem, ViewContext } from '@renderer/utils/timelineEngine';
-import { TrackWaveform, type MasterSublane, type RowLayout } from '@renderer/utils/timelineDraw';
+import {
+  TrackWaveform,
+  waveColumns,
+  type MasterSublane,
+  type RowLayout,
+  type WaveColumns
+} from '@renderer/utils/timelineDraw';
 import {
   computeRowLayout,
   stackLanes,
@@ -31,20 +37,20 @@ import type {
   DeckLanes,
   MasterLanes,
   EditableLaneKey,
-  LanePoint
+  LanePoint,
+  TransportBlock
 } from '@renderer/utils/types';
 
 export type SceneInput = {
   vc: ViewContext;
   decks: readonly DeckId[];
   clips: Clip[];
+  blocks: Record<string, TransportBlock[]>;
   loadedSpans: LoadedSpan[];
   deckLanes: Record<string, DeckLanes>;
   masterLanes: MasterLanes;
   deckJog: Record<string, LanePoint[]>;
   waveforms: Map<string, TrackWaveform>;
-  playheadMs: number;
-  durationMs: number;
   editMode: boolean;
   lanesFor: (deck: string) => EditableLaneKey[];
   masterLanesFor: () => EditableLaneKey[];
@@ -64,13 +70,24 @@ export type SceneInput = {
   soloFor: (deck: string) => boolean;
   clipSelection: ClipSelectionRef[];
   filterSelection: { deck: string; startMs: number; endMs: number } | null;
-  overlays?: SceneItem[];
 };
 
 export type SceneResult = {
   items: SceneItem[];
   rows: RowLayout[];
   contentHeight: number;
+  playheadBottomY: number;
+};
+
+export type OverlayInput = {
+  rows: RowLayout[];
+  playheadBottomY: number;
+  playheadMs: number;
+  durationMs: number;
+  clips: Clip[];
+  decks: readonly DeckId[];
+  accentFor: (deck: string) => string;
+  overlays: SceneItem[];
 };
 
 function resetHighlight(
@@ -138,18 +155,26 @@ export function buildScene(input: SceneInput): SceneResult {
         menuOpen: input.menuOpenFor(deck)
       })
     );
+    const deckClips = input.clips.filter((clip) => clip.deck === deck);
+    // Sampled once a frame, for the waveform row and every lane under it.
+    const clipWaves = new Map(
+      deckClips.map((clip): [Clip, WaveColumns] => [
+        clip,
+        waveColumns(clip, input.waveforms.get(clip.trackPath), vc.msToX, vc.canvasW)
+      ])
+    );
     items.push(
       clipBandItem(
         row,
         input.clips,
+        input.blocks[deck] ?? [],
         input.loadedSpans,
-        input.waveforms,
+        clipWaves,
         input.accentFor(deck),
         input.audibleFor(deck),
         input.editMode ? selectionSpansFor(input.clipSelection, deck) : []
       )
     );
-    const deckClips = input.clips.filter((clip) => clip.deck === deck);
     for (const lane of row.lanes) {
       if (lane.key === 'jog') {
         items.push(
@@ -158,7 +183,7 @@ export function buildScene(input: SceneInput): SceneResult {
             deck,
             input.deckJog[deck] ?? [],
             deckClips,
-            input.waveforms,
+            clipWaves,
             input.accentFor(deck)
           )
         );
@@ -169,7 +194,7 @@ export function buildScene(input: SceneInput): SceneResult {
             deck,
             input.deckLanes[deck],
             deckClips,
-            input.waveforms,
+            clipWaves,
             input.accentFor(deck),
             resetHighlight(input.resetPreview, deck, lane.key)
           )
@@ -192,29 +217,28 @@ export function buildScene(input: SceneInput): SceneResult {
 
   const lastRow = rows[rows.length - 1];
   const contentBottom = lastRow ? lastRow.top + lastRow.height : masterTop + masterHeight;
-  const bottomY = Math.min(contentBottom, vc.scrollViewport.bottom);
-  items.push(playheadItem(input.playheadMs, bottomY));
+  const playheadBottomY = Math.min(contentBottom, vc.scrollViewport.bottom);
 
-  if (input.overlays) items.push(...input.overlays);
+  const contentHeight = rows.reduce((sum, row) => sum + row.height, 0) + masterHeight;
 
-  items.push(rowDividersItem(rows));
+  return { items, rows, contentHeight, playheadBottomY };
+}
 
-  items.push(
+// Everything from the playhead up, redrawn alone while the playhead or a gesture moves. What
+// sits above the playhead is cheap.
+export function buildOverlay(input: OverlayInput): SceneItem[] {
+  return [
+    playheadItem(input.playheadMs, input.playheadBottomY),
+    ...input.overlays,
+    rowDividersItem(input.rows),
     overviewItem(
       input.durationMs || 1,
       input.clips,
       input.playheadMs,
-      Object.fromEntries(decks.map((id) => [id, input.accentFor(id)]))
-    )
-  );
-
-  items.push(frameGuttersItem());
-
-  // Drawn last so vertical scroll (which can push the master row's top above
-  // TICK_H, see masterTop above) never paints over the ruler.
-  items.push(tickRowItem());
-
-  const contentHeight = rows.reduce((sum, row) => sum + row.height, 0) + masterHeight;
-
-  return { items, rows, contentHeight };
+      Object.fromEntries(input.decks.map((id) => [id, input.accentFor(id)]))
+    ),
+    frameGuttersItem(),
+    // Drawn last so vertical scroll never paints over the ruler.
+    tickRowItem()
+  ];
 }

@@ -11,7 +11,7 @@ mod unit;
 
 pub use analysis::{
     band_reference, compute_amplitude_region, compute_spectral_waveform_region, detect_bpm,
-    detect_silence_end, reduce_packets, BandStream, StreamedBands, DENSE_POINTS_PER_SEC,
+    detect_silence_end, fit_grid, reduce_packets, BandStream, StreamedBands, DENSE_POINTS_PER_SEC,
 };
 pub(crate) use deck::DeckRestore;
 #[cfg(test)]
@@ -43,7 +43,7 @@ use std::sync::{
     Arc, Mutex,
 };
 
-use analysis::{BPM_MAX, BPM_MIN};
+pub(crate) use analysis::{BPM_MAX, BPM_MIN};
 use recording::{flac_writer_thread, wav_writer_thread, Recording};
 pub(crate) use recording::{save_permille, SAVE_DONE, SAVE_IDLE};
 use stream::{

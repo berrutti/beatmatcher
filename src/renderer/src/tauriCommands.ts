@@ -50,6 +50,7 @@ type Commands = {
     returns: void;
   };
   save_session: { args: { path: string; content: string }; returns: void };
+  save_track_grids: { args: { grids: Record<string, unknown> }; returns: void };
   scan_folder: { args: { path: string }; returns: string[] };
   seek: { args: { deck: string; sec: number }; returns: unknown };
   set_app_mode: { args: { mode: unknown }; returns: void };

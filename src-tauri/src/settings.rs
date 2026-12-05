@@ -2,7 +2,7 @@ use std::path::PathBuf;
 
 // tauri-plugin-store resolves a bare filename against BaseDirectory::AppData,
 // which is `dirs::data_dir()/<bundle identifier>`.
-const BUNDLE_IDENTIFIER: &str = "com.berrutti.beatmatcher";
+pub(crate) const BUNDLE_IDENTIFIER: &str = "com.berrutti.beatmatcher";
 const STORE_FILE: &str = "settings.json";
 const STORE_KEY: &str = "v1";
 

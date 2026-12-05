@@ -1,4 +1,4 @@
-import { ref, computed, watch } from 'vue';
+import { ref, shallowRef, computed, watch } from 'vue';
 import { defineStore } from 'pinia';
 import { invoke } from '@tauri-apps/api/core';
 import { call } from '@renderer/tauriCommands';
@@ -69,7 +69,8 @@ export const useSessionStore = defineStore('session', () => {
   const renderProgress = ref<RenderProgress | null>(null);
   // Refetched tighter as the user zooms, so the visible span stays near one
   // point per pixel.
-  const waveforms = ref(new Map<string, TrackWaveform>());
+  // Shallow, so the timeline's sampling loop reads amplitudes without a proxy on every sample.
+  const waveforms = shallowRef(new Map<string, TrackWaveform>());
   const pendingWaveformPaths = new Set<string>();
   const pendingBasePaths = new Set<string>();
   // The latest region asked for while a fetch is in flight, so we converge to it

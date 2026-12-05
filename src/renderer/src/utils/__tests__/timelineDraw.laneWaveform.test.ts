@@ -1,5 +1,10 @@
 import { describe, it, expect } from 'vitest';
-import { drawLaneWaveform, LABEL_W } from '@renderer/utils/timelineDraw';
+import {
+  drawLaneWaveform,
+  waveColumns,
+  LABEL_W,
+  type WaveColumns
+} from '@renderer/utils/timelineDraw';
 import type { Clip, WaveSegment } from '@renderer/utils/types';
 
 type Bar = { x: number; y: number; w: number; h: number };
@@ -8,6 +13,7 @@ const LANE_Y = 200;
 const LANE_H = 60;
 const VIEW_MS = 4000;
 const TRACK_W = 400;
+const CANVAS_W = LABEL_W + TRACK_W + 12;
 
 const msToX = (ms: number) => LABEL_W + (ms / VIEW_MS) * TRACK_W;
 
@@ -73,12 +79,13 @@ function draw(clips: Clip[], waveform = WAVEFORM): Bar[] {
     beginPath: () => {},
     rect: () => {},
     clip: () => {},
-    canvas: { clientWidth: LABEL_W + TRACK_W + 12 },
     set globalAlpha(_v: number) {},
     set fillStyle(_v: string) {}
   } as unknown as CanvasRenderingContext2D;
-  const waveforms = new Map([['/a.mp3', waveform]]);
-  drawLaneWaveform(ctx, clips, waveforms, msToX, LANE_Y, LANE_H);
+  const clipWaves = new Map(
+    clips.map((clip): [Clip, WaveColumns] => [clip, waveColumns(clip, waveform, msToX, CANVAS_W)])
+  );
+  drawLaneWaveform(ctx, clips, clipWaves, msToX, LANE_Y, LANE_H);
   return bars;
 }
 

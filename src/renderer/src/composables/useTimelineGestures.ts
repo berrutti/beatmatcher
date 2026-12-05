@@ -68,7 +68,7 @@ export type GestureDeps = {
   isEditMode: () => boolean;
   durationMs: () => number;
   accentFor: (deck: string) => string;
-  requestRender: () => void;
+  requestOverlay: () => void;
   setCursor: (cursor: string) => void;
 };
 
@@ -408,12 +408,12 @@ export function useTimelineGestures(deps: GestureDeps) {
             : yToValue(active.top, active.height, active.min, active.max, point.y);
         active.samples.push({ ms, value });
         active.normalized = normalizeGestureSamples(active.samples);
-        deps.requestRender();
+        deps.requestOverlay();
         return;
       }
       case 'filter-paint':
         active.currentMs = clampMs(viewContext.xToMs(point.x), deps.durationMs());
-        deps.requestRender();
+        deps.requestOverlay();
         return;
       case 'filter-resize': {
         active.currentMs = clampMs(viewContext.xToMs(point.x), deps.durationMs());
@@ -425,7 +425,7 @@ export function useTimelineGestures(deps: GestureDeps) {
             endMs: active.edge === 'end' ? active.currentMs : active.span.endMs
           }
         });
-        deps.requestRender();
+        deps.requestOverlay();
         return;
       }
       case 'filter-move': {
@@ -438,16 +438,16 @@ export function useTimelineGestures(deps: GestureDeps) {
             endMs: active.span.endMs + active.deltaMs
           }
         });
-        deps.requestRender();
+        deps.requestOverlay();
         return;
       }
       case 'clip':
         updateClip(active, clampMs(viewContext.xToMs(point.x), deps.durationMs()));
-        deps.requestRender();
+        deps.requestOverlay();
         return;
       case 'marquee':
         active.current = point;
-        deps.requestRender();
+        deps.requestOverlay();
         return;
     }
   }
@@ -550,7 +550,7 @@ export function useTimelineGestures(deps: GestureDeps) {
       }
     }
     deps.setCursor('');
-    deps.requestRender();
+    deps.requestOverlay();
   }
 
   // The span's grab bar is only its top strip, so the rest of the lane stays

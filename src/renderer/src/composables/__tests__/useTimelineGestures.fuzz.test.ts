@@ -76,7 +76,7 @@ function harness(clips: Clip[], events: SessionEvent[], hit: Hit) {
     isEditMode: () => true,
     durationMs: () => DURATION_MS,
     accentFor: () => '#ffffff',
-    requestRender: () => {},
+    requestOverlay: () => {},
     setCursor: () => {}
   };
   return { gestures: useTimelineGestures(deps), intents };

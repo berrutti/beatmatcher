@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { drawLaneWaveform, LABEL_W, BEAT_LINE_W } from '@renderer/utils/timelineDraw';
+import { drawLaneWaveform, waveColumns, LABEL_W, BEAT_LINE_W } from '@renderer/utils/timelineDraw';
 import type { Clip, WaveSegment } from '@renderer/utils/types';
 
 type Fill = { x: number; y: number; w: number; h: number };
@@ -8,6 +8,7 @@ const LANE_Y = 200;
 const LANE_H = 60;
 const VIEW_MS = 4000;
 const TRACK_W = 400;
+const CANVAS_W = LABEL_W + TRACK_W + 12;
 const msToX = (ms: number) => LABEL_W + (ms / VIEW_MS) * TRACK_W;
 
 // 120 bpm from a fractional offset, so the beats never land on whole pixels by luck.
@@ -38,14 +39,13 @@ function fills(): Fill[] {
     beginPath: () => {},
     rect: () => {},
     clip: () => {},
-    canvas: { clientWidth: LABEL_W + TRACK_W + 12 },
     set globalAlpha(_v: number) {},
     set fillStyle(_v: string) {}
   } as unknown as CanvasRenderingContext2D;
-  const waveforms = new Map([
-    ['/a.mp3', { startSec: 0, endSec: 10, amps: new Float32Array(200).fill(0.8) }]
-  ]);
-  drawLaneWaveform(ctx, [clip()], waveforms, msToX, LANE_Y, LANE_H);
+  const lanedClip = clip();
+  const waveform = { startSec: 0, endSec: 10, amps: new Float32Array(200).fill(0.8) };
+  const clipWaves = new Map([[lanedClip, waveColumns(lanedClip, waveform, msToX, CANVAS_W)]]);
+  drawLaneWaveform(ctx, [lanedClip], clipWaves, msToX, LANE_Y, LANE_H);
   return out;
 }
 

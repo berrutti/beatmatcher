@@ -20,6 +20,7 @@ import {
   type SublaneLayout
 } from '@renderer/utils/timelineDraw';
 import type { ViewContext } from '@renderer/utils/timelineEngine';
+import { blocksForDeck } from '@renderer/utils/sessionCore';
 import { MASTER_ROW_ID, type Clip } from '@renderer/utils/types';
 
 // ms -> x as identity-ish. Pt.x in these tests is given directly in ms units.
@@ -113,7 +114,7 @@ describe('clip hit-test', () => {
     lanes: []
   } as unknown as RowLayout;
   const clips = [clipAt('A', 1000, 5000)];
-  const item = clipBandItem(row, clips, [], new Map(), '#fff', true, []);
+  const item = clipBandItem(row, clips, blocksForDeck(clips, 'A'), [], new Map(), '#fff', true, []);
 
   it('reports a trim edge only within the grab tolerance, body otherwise', () => {
     expect(item.hitTest({ x: 1000, y: 10 }, vc)?.part).toBe('start');
@@ -129,8 +130,9 @@ describe('clip hit-test', () => {
 
   it('loop blocks expose no trim edges (they move whole)', () => {
     const loopClips = [clipAt('A', 1000, 5000, true)];
-    expect(blockAtPoint(loopClips, 'A', 1000, vc)?.edge).toBeNull();
-    expect(blockAtPoint(loopClips, 'A', 5000, vc)?.edge).toBeNull();
+    const loopBlocks = blocksForDeck(loopClips, 'A');
+    expect(blockAtPoint(loopBlocks, 1000, vc)?.edge).toBeNull();
+    expect(blockAtPoint(loopBlocks, 5000, vc)?.edge).toBeNull();
   });
 
   it('returns null left of the label column', () => {

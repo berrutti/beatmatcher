@@ -6,6 +6,8 @@ import type { LoadableTrack } from '@renderer/stores/decks';
 import { storageGet, storageSet, STORAGE_KEYS } from '@renderer/utils/storage';
 import { indexByBasename } from '@renderer/utils/path';
 
+const GRID_SYNC_DEBOUNCE_MS = 500;
+
 export type CollectionEntryStatus = 'idle' | 'analyzing' | 'ready' | 'error' | 'missing';
 
 export type SavedTrack = {
@@ -153,9 +155,35 @@ export const useCollectionStore = defineStore('collection', () => {
     typeof stored === 'object' && stored !== null ? stored : {}
   );
 
+  // Mirrored to the app data folder for the mix and screenshot tools, which cannot read the
+  // webview's storage. Debounced, because an import saves once per analysed track.
+  let gridSyncTimer: ReturnType<typeof setTimeout> | null = null;
+
+  function scheduleGridSync() {
+    if (gridSyncTimer !== null) clearTimeout(gridSyncTimer);
+    gridSyncTimer = setTimeout(async () => {
+      gridSyncTimer = null;
+      const grids = Object.fromEntries(
+        Object.values(savedTracks).flatMap((track) =>
+          track.bpm === null
+            ? []
+            : [[track.path, { bpm: track.bpm, beatOffsetSec: track.beatOffset }]]
+        )
+      );
+      try {
+        await call('save_track_grids', { grids });
+      } catch (error) {
+        console.error('[collection] saving grids failed', error);
+      }
+    }, GRID_SYNC_DEBOUNCE_MS);
+  }
+
   function persistSaved() {
     storageSet(STORAGE_KEYS.savedTracks, savedTracks);
+    scheduleGridSync();
   }
+
+  scheduleGridSync();
 
   function getSaved(path: string): SavedTrack | null {
     return savedTracks[path] ?? null;

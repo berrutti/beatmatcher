@@ -17,7 +17,7 @@ vi.mock('@renderer/utils/timelineItems', async (importOriginal) => {
   };
 });
 
-const { buildScene } = await import('@renderer/composables/useTimelineScene');
+const { buildScene, buildOverlay } = await import('@renderer/composables/useTimelineScene');
 type SceneInput = Parameters<typeof buildScene>[0];
 
 const vc = {
@@ -32,18 +32,17 @@ const vc = {
   xToMs: (x: number) => x
 } as ViewContext;
 
-function input(overlays: SceneItem[], masterLane: EditableLaneKey = 'gain/gain'): SceneInput {
+function input(masterLane: EditableLaneKey = 'gain/gain'): SceneInput {
   return {
     vc,
     decks: ['A'] as DeckId[],
     clips: [],
+    blocks: {},
     loadedSpans: [],
     deckLanes: {},
     masterLanes: { params: {} },
     deckJog: {},
     waveforms: new Map(),
-    playheadMs: 0,
-    durationMs: 1000,
     editMode: false,
     lanesFor: () => ['filter/value'],
     masterLanesFor: () => [masterLane],
@@ -60,8 +59,7 @@ function input(overlays: SceneItem[], masterLane: EditableLaneKey = 'gain/gain')
     audibleFor: () => true,
     soloFor: () => false,
     clipSelection: [],
-    filterSelection: null,
-    overlays
+    filterSelection: null
   };
 }
 
@@ -73,7 +71,7 @@ describe('the master row', () => {
   const insideMasterRow = 20;
 
   it('opens the lane picker from its label column', () => {
-    const { items } = buildScene(input([]));
+    const { items } = buildScene(input());
 
     expect(hitsAt(items, 4, insideMasterRow)).toContainEqual(
       expect.objectContaining({ target: 'laneDropdown', deck: 'master' })
@@ -81,8 +79,8 @@ describe('the master row', () => {
   });
 
   it('reports the lane on display, not a fixed one', () => {
-    const gain = buildScene(input([], 'gain/gain'));
-    const xfader = buildScene(input([], 'xfader/position'));
+    const gain = buildScene(input('gain/gain'));
+    const xfader = buildScene(input('xfader/position'));
     const trackX = LABEL_W + 10;
 
     expect(hitsAt(gain.items, trackX, insideMasterRow)).toContainEqual(
@@ -97,7 +95,7 @@ describe('the master row', () => {
 describe('the jog lane', () => {
   function jogInput(): SceneInput {
     return {
-      ...input([]),
+      ...input(),
       editMode: true,
       lanesFor: () => ['jog'],
       deckJog: {
@@ -136,14 +134,23 @@ describe('the jog lane', () => {
   });
 });
 
-describe('buildScene z-order', () => {
+describe('buildOverlay z-order', () => {
   it('draws row dividers after gesture overlays so previews never cover the divider', () => {
     const overlay: SceneItem = {
       bounds: () => ({ x: 0, y: 0, w: 1, h: 1 }),
       draw: () => {},
       hitTest: () => null
     };
-    const { items } = buildScene(input([overlay]));
+    const items = buildOverlay({
+      rows: [],
+      playheadBottomY: 0,
+      playheadMs: 0,
+      durationMs: 1000,
+      clips: [],
+      decks: ['A'],
+      accentFor: () => '#ffffff',
+      overlays: [overlay]
+    });
 
     const overlayIdx = items.indexOf(overlay);
     const dividerIdx = items.findIndex((it) => (it as { __tag?: string }).__tag === 'dividers');
@@ -156,7 +163,7 @@ describe('buildScene z-order', () => {
 describe('the master row sizes like any other', () => {
   it('takes each lane height from storage and pushes the deck rows below the stack', () => {
     const stacked: SceneInput = {
-      ...input([]),
+      ...input(),
       masterLanesFor: () => ['gain/gain', 'xfader/position'],
       laneHeightFor: () => 70
     };
@@ -168,7 +175,7 @@ describe('the master row sizes like any other', () => {
 
   it('offers a separator under each master lane, so either can be dragged', () => {
     const stacked: SceneInput = {
-      ...input([]),
+      ...input(),
       masterLanesFor: () => ['gain/gain', 'xfader/position'],
       laneHeightFor: () => 70
     };

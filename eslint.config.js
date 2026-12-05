@@ -42,6 +42,15 @@ export default [
     }
   },
   {
+    files: ['site/**/*.js'],
+    languageOptions: {
+      sourceType: 'script',
+      globals: {
+        ...globals.browser
+      }
+    }
+  },
+  {
     files: ['**/*.ts', '**/*.vue'],
     ignores: ['**/stores/**', '**/tauriCommands.ts'],
     rules: {

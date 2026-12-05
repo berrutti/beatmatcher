@@ -5,11 +5,14 @@ mod commands;
 mod deck_sync;
 pub(crate) mod engine;
 mod engine_push;
+mod grids;
 mod lock;
 mod midi;
+pub mod mix_script;
 pub mod offline_render;
 mod recorder;
 mod recovery;
+pub mod screenshot_fixture;
 pub(crate) mod session_playback;
 pub mod settings;
 
@@ -142,6 +145,7 @@ pub fn run() {
             commands::press_cue,
             commands::read_file,
             commands::read_track_tags,
+            commands::save_track_grids,
             commands::release_cue,
             commands::save_recording,
             commands::save_session,
