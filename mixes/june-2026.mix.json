@@ -1,0 +1,76 @@
+{
+  "bpm": 140,
+  "mixer": "classic-4band",
+  "faderCurve": "exponential",
+  "endBeat": {
+    "track": "raveSignal",
+    "beatsLeft": 0
+  },
+  "seed": 7,
+  "chopChance": 0.3,
+  "tracks": {
+    "etereo": {
+      "path": "/Users/berrutti/Music/Library/17858437_Etéreo_(Original Mix).mp3"
+    },
+    "timballe": {
+      "path": "/Users/berrutti/Music/Library/18201494_Timballe_(Original Mix).mp3"
+    },
+    "clutch": {
+      "path": "/Users/berrutti/Music/Library/17810484_Clutch_(Original Mix).mp3"
+    },
+    "saw": {
+      "path": "/Users/berrutti/Music/Library/18335228_SAW_(Original Mix).mp3"
+    },
+    "raveSignal": {
+      "path": "/Users/berrutti/Music/Library/17858431_Rave Signal_(Original Mix).mp3"
+    }
+  },
+  "moves": [
+    {
+      "beat": 0,
+      "do": "set",
+      "deck": "A",
+      "param": "fader/gain",
+      "value": 1
+    },
+    {
+      "beat": 0,
+      "do": "play",
+      "deck": "A",
+      "track": "etereo"
+    },
+    {
+      "do": "transition",
+      "from": "etereo",
+      "to": "timballe",
+      "deck": "B",
+      "filter": 0.5
+    },
+    {
+      "do": "transition",
+      "from": "timballe",
+      "to": "clutch",
+      "deck": "C",
+      "filter": -0.6
+    },
+    {
+      "do": "transition",
+      "from": "clutch",
+      "to": "saw",
+      "deck": "D",
+      "filter": 0.5
+    },
+    {
+      "do": "transition",
+      "from": "saw",
+      "to": "raveSignal",
+      "deck": "A",
+      "filter": -0.6
+    },
+    {
+      "do": "outro",
+      "track": "raveSignal",
+      "filter": -0.9
+    }
+  ]
+}

@@ -1,0 +1,436 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>beatmatcher · Four decks. No sync button.</title>
+    <meta
+      name="description"
+      content="Free DJ software for live mixing and session editing, played on a keyboard or MIDI controller. For macOS, Windows and Linux."
+    />
+    <meta name="theme-color" content="#000000" />
+    <meta property="og:title" content="beatmatcher" />
+    <meta property="og:description" content="Four decks. No sync button. Free DJ software." />
+    <link rel="icon" href="icon.svg" type="image/svg+xml" />
+    <link rel="preload" href="fonts/jost-700.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="stylesheet" href="style.css" />
+    <script src="shots/history.js" defer></script>
+    <script src="main.js" defer></script>
+  </head>
+  <body>
+    <nav class="nav" aria-label="Main">
+      <a class="nav__brand" href="#top">
+        <svg class="nav__logo" viewBox="0 0 512 512" aria-hidden="true">
+          <path
+            d="M 0 256 C 80 256, 100 80, 180 80 C 260 80, 280 432, 360 432 C 440 432, 460 256, 512 256"
+            fill="none"
+            stroke="#f97316"
+            stroke-width="52"
+            stroke-linecap="round"
+          />
+          <path
+            d="M 0 256 C 80 256, 100 432, 180 432 C 260 432, 280 80, 360 80 C 440 80, 460 256, 512 256"
+            fill="none"
+            stroke="#38bdf8"
+            stroke-width="52"
+            stroke-linecap="round"
+          />
+        </svg>
+        beatmatcher
+      </a>
+      <div class="nav__links">
+        <a href="#tour">Tour</a>
+        <a href="#keys">Keyboard</a>
+        <a href="#sessions">Sessions</a>
+        <a href="#history">History</a>
+        <a href="https://github.com/berrutti/beatmatcher">GitHub</a>
+      </div>
+      <a class="nav__download" href="#download">Download</a>
+    </nav>
+
+    <header class="hero" id="top">
+      <canvas class="hero__waves" data-waves aria-hidden="true"></canvas>
+      <div class="hero__content">
+        <p class="hero__eyebrow">Free DJ software for macOS, Windows and Linux</p>
+        <h1 class="hero__title">
+          <span class="hero__line">Four decks.</span>
+          <span class="hero__line hero__line--accent">No sync button.</span>
+        </h1>
+        <p class="hero__lede">
+          beatmatcher is for live mixing and session editing, played on a keyboard or a MIDI
+          controller. You match the beats by ear.
+        </p>
+        <div class="hero__actions">
+          <a
+            class="button button--primary"
+            data-download-primary
+            href="https://github.com/berrutti/beatmatcher/releases/latest"
+            >Download</a
+          >
+          <a class="button button--ghost" href="https://github.com/berrutti/beatmatcher"
+            >Read the source</a
+          >
+        </div>
+        <p class="hero__meta" data-release-meta>Open source under the GPL-3.0</p>
+      </div>
+      <div class="hero__readout" aria-hidden="true">
+        <span class="hero__deck hero__deck--a">A <b data-readout-a>124.00</b></span>
+        <span class="hero__deck hero__deck--b">B <b data-readout-b>126.48</b></span>
+        <span class="hero__state" data-readout-state>drifting</span>
+      </div>
+      <a class="hero__scroll" href="#tour" aria-label="Scroll to the tour"></a>
+    </header>
+
+    <section class="tour" id="tour" aria-label="A tour of the performance view">
+      <div class="tour__sticky">
+        <div class="tour__stage" data-tour-stage>
+          <div class="tour__tilt" data-tour-tilt>
+            <img
+              class="tour__shot"
+              data-shot="performance"
+              data-tour-shot
+              alt="The beatmatcher performance view with four decks playing"
+            />
+          </div>
+          <div class="tour__focus" data-tour-focus></div>
+        </div>
+        <div class="tour__scrim" data-tour-scrim></div>
+
+        <article class="tour__caption tour__caption--top" data-step="intro">
+          <p class="eyebrow">Performance view</p>
+          <h2 class="tour__title">Everything on one screen.</h2>
+          <p class="tour__text">
+            Four decks, the mixer, the waveforms and your library, all at once and all live.
+          </p>
+        </article>
+        <article class="tour__caption" data-step="waveforms" style="--accent: #06b6d4">
+          <p class="eyebrow">Waveforms</p>
+          <h2 class="tour__title">See the next beat coming.</h2>
+          <p class="tour__text">
+            Each deck scrolls in its own row, coloured by the balance of lows, mids and highs, so a
+            breakdown or a kick drum shows up before you hear it. Drag a row to scrub.
+          </p>
+        </article>
+        <article class="tour__caption" data-step="deck" style="--accent: #3b82f6">
+          <p class="eyebrow">Decks</p>
+          <h2 class="tour__title">A deck you can play blind.</h2>
+          <p class="tour__text">
+            CUE, play, nudge and loops, quantized to the beat grid when you want them to be. The
+            ring around the artwork follows the beat, and the pitch range goes from ±6% to ±100%.
+          </p>
+        </article>
+        <article class="tour__caption" data-step="mixer" style="--accent: #f97316">
+          <p class="eyebrow">Mixer</p>
+          <h2 class="tour__title">A whole mixer in the middle.</h2>
+          <p class="tour__text">
+            Three or four band EQ, a sweep filter with resonance, a reverb send on every channel,
+            CUE to your headphones on a separate output, and a crossfader with A and B assign.
+          </p>
+        </article>
+        <article class="tour__caption" data-step="library" style="--accent: #22c55e">
+          <p class="eyebrow">Library</p>
+          <h2 class="tour__title">Your crate, right below.</h2>
+          <p class="tour__text">
+            Add files or whole folders. The BPM is detected as they come in, tags fill the columns
+            and playlists keep a set together. Drag a track onto a deck to load it.
+          </p>
+        </article>
+        <article class="tour__caption tour__caption--top" data-step="outro">
+          <p class="eyebrow">Two or four</p>
+          <h2 class="tour__title">Want more room? Two decks, one click.</h2>
+          <p class="tour__text">Switch to two decks and C and D step aside.</p>
+        </article>
+
+        <ol class="tour__dots" data-tour-dots aria-label="Tour steps"></ol>
+      </div>
+    </section>
+
+    <section class="statement" data-statement aria-label="Why there is no sync button">
+      <p class="statement__text" data-statement-text>
+        Made for practicing beatmatching. There is no sync button. You get a pitch fader, nudge keys
+        and the waveforms, and you learn to hear when two records drift apart.
+      </p>
+    </section>
+
+    <section class="stats" aria-label="In numbers">
+      <div class="stat rise">
+        <span class="stat__value">4</span>
+        <span class="stat__label">decks, or two when you want room</span>
+      </div>
+      <div class="stat rise">
+        <span class="stat__value">3<small>/</small>4</span>
+        <span class="stat__label">band EQ, your choice of voicing</span>
+      </div>
+      <div class="stat rise">
+        <span class="stat__value">±100<small>%</small></span>
+        <span class="stat__label">pitch range at its widest, ±6% at its tightest</span>
+      </div>
+      <div class="stat rise">
+        <span class="stat__value stat__value--accent">0</span>
+        <span class="stat__label">sync buttons</span>
+      </div>
+    </section>
+
+    <section class="keys" id="keys">
+      <div class="section-head rise">
+        <p class="eyebrow">Keyboard</p>
+        <h2 class="headline">Play it on the keys<br />you already have.</h2>
+        <p class="lede">
+          Every deck gets six keys: nudge back, nudge forward, CUE, play, loop in and loop out. Go
+          on, press some.
+        </p>
+      </div>
+      <div class="keyboard rise" data-keyboard></div>
+      <p class="keys__readout" data-key-readout aria-live="polite">Press a key</p>
+      <p class="keys__note">
+        Every key can be remapped in Settings. Hold number keys for Swarm, and one drag moves
+        several channels together, keeping the offsets between them.
+      </p>
+    </section>
+
+    <section class="midi" id="midi">
+      <div class="split">
+        <div class="split__text rise">
+          <p class="eyebrow">MIDI</p>
+          <h2 class="headline">Or plug in a controller.</h2>
+          <p class="lede">
+            Mappings ship for the DDJ-FLX6 and the XDJ-1000MK2, and every connected controller is
+            online at once. Turn a knob on the hardware and the one on screen turns with it.
+          </p>
+          <div class="rpm" role="group" aria-label="Platter speed">
+            <button class="rpm__button rpm__button--active" type="button" data-rpm="33">
+              33 rpm
+            </button>
+            <button class="rpm__button" type="button" data-rpm="45">45 rpm</button>
+          </div>
+          <p class="rpm__note" data-rpm-note>One turn of the jog covers 1.8 seconds of audio.</p>
+        </div>
+        <div class="platter rise" aria-hidden="true">
+          <div class="platter__disc" data-platter>
+            <div class="platter__label">
+              <svg viewBox="0 0 512 512">
+                <path
+                  d="M 0 256 C 80 256, 100 80, 180 80 C 260 80, 280 432, 360 432 C 440 432, 460 256, 512 256"
+                  fill="none"
+                  stroke="#f97316"
+                  stroke-width="52"
+                  stroke-linecap="round"
+                />
+                <path
+                  d="M 0 256 C 80 256, 100 432, 180 432 C 260 432, 280 80, 360 80 C 440 80, 460 256, 512 256"
+                  fill="none"
+                  stroke="#38bdf8"
+                  stroke-width="52"
+                  stroke-linecap="round"
+                />
+              </svg>
+            </div>
+            <span class="platter__marker"></span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="sessions" id="sessions">
+      <div class="section-head rise">
+        <p class="eyebrow">Sessions</p>
+        <h2 class="headline">Record the mix.<br />Then edit it.</h2>
+        <p class="lede">
+          Rec writes every move on the decks and the mixer to a .bms session. Open it later to
+          replay and scrub it, move, trim and split clips, and redraw any knob's automation. Then
+          render it to WAV or FLAC through the same signal chain that played it live.
+        </p>
+      </div>
+      <figure class="sessions__visual rise">
+        <img
+          class="sessions__shot"
+          data-shot="session"
+          alt="A recorded session open on the timeline"
+          hidden
+        />
+        <svg class="timeline" data-timeline viewBox="0 0 1200 560" aria-hidden="true"></svg>
+      </figure>
+      <ul class="chips rise" aria-label="Recording formats">
+        <li>WAV 16-bit</li>
+        <li>WAV 32-bit float</li>
+        <li>FLAC</li>
+        <li>Session only</li>
+        <li>.cue tracklist</li>
+      </ul>
+    </section>
+
+    <section class="edit" id="edit">
+      <div class="split split--reverse">
+        <div class="split__text rise">
+          <p class="eyebrow">Edit view</p>
+          <h2 class="headline">Fix the grid before the gig.</h2>
+          <p class="lede">
+            BPM is detected within a range you set. When it misses, the Edit view sets it to two
+            decimals, moves the beat grid and places the cue point. What the display says is what
+            plays.
+          </p>
+        </div>
+        <figure class="edit__visual rise">
+          <img
+            class="edit__shot"
+            data-shot="edit"
+            alt="The Edit view with a track's beat grid"
+            hidden
+          />
+          <div class="readout" data-edit-fallback>
+            <span class="readout__value">124.00</span>
+            <span class="readout__unit">BPM</span>
+            <svg class="readout__grid" data-grid viewBox="0 0 600 120" aria-hidden="true"></svg>
+          </div>
+        </figure>
+      </div>
+    </section>
+
+    <section class="engine" id="engine">
+      <div class="section-head rise">
+        <p class="eyebrow">Under the hood</p>
+        <h2 class="headline">The details are the point.</h2>
+      </div>
+      <div class="bento">
+        <article class="tile tile--wide tile--engine rise">
+          <h3>Rust audio engine</h3>
+          <p>
+            Decks, mixer and every DSP stage run in Rust. The interface sends commands and shows
+            what the engine reports.
+          </p>
+        </article>
+        <article class="tile rise">
+          <h3>Master limiter</h3>
+          <p>On by default. Prevents digital clipping on the master output.</p>
+        </article>
+        <article class="tile rise">
+          <h3>Separate CUE output</h3>
+          <p>
+            Headphones on their own device, or on another channel pair of a multichannel interface.
+          </p>
+        </article>
+        <article class="tile tile--tall tile--styles rise">
+          <h3>Three waveform styles</h3>
+          <p>Spectral, three band or two tone.</p>
+          <div class="swatches" aria-hidden="true">
+            <span class="swatch swatch--spectral"></span>
+            <span class="swatch swatch--bands"></span>
+            <span class="swatch swatch--two"></span>
+          </div>
+        </article>
+        <article class="tile rise">
+          <h3>Three fader curves</h3>
+          <p>Exponential, linear or logarithmic, applied to every channel at once.</p>
+        </article>
+        <article class="tile rise">
+          <h3>Beat broadcast</h3>
+          <p>
+            Every live deck's beat position is published 20 times a second, so visuals can follow
+            the music.
+          </p>
+        </article>
+        <article class="tile rise">
+          <h3>Buffer size</h3>
+          <p>From 128 to 1024 frames, for the latency your machine can hold.</p>
+        </article>
+        <article class="tile rise">
+          <h3>Three languages</h3>
+          <p>English, Deutsch and Español.</p>
+        </article>
+        <article class="tile tile--wide tile--free rise">
+          <h3>Free software</h3>
+          <p>GPL-3.0-or-later. Read it, change it, share it.</p>
+        </article>
+      </div>
+    </section>
+
+    <section class="history" id="history">
+      <div class="section-head rise">
+        <p class="eyebrow">History</p>
+        <h2 class="headline">Watch it grow.</h2>
+        <p class="lede">
+          Every release, the same mix on the same tracks, captured from the running app. Drag
+          through the versions.
+        </p>
+      </div>
+      <div class="history__viewer rise">
+        <div class="history__frame" data-history-frame></div>
+        <div class="history__label">
+          <span class="history__version" data-history-version></span>
+          <span class="history__date" data-history-date></span>
+        </div>
+      </div>
+      <div class="history__controls" data-history-controls>
+        <button class="history__play" type="button" data-history-play aria-label="Play through">
+          Play
+        </button>
+        <div class="history__track">
+          <input
+            class="history__range"
+            type="range"
+            min="0"
+            max="0"
+            step="1"
+            value="0"
+            data-history-range
+            aria-label="Release"
+          />
+          <ol class="history__ticks" data-history-ticks></ol>
+        </div>
+      </div>
+      <div class="history__views" data-history-views role="group" aria-label="View"></div>
+    </section>
+
+    <section class="download" id="download">
+      <h2 class="download__title rise">Get beatmatcher.</h2>
+      <p class="download__version" data-release-version>Latest release on GitHub</p>
+      <div class="platforms">
+        <a
+          class="platform rise"
+          data-platform="mac"
+          href="https://github.com/berrutti/beatmatcher/releases/latest"
+        >
+          <span class="platform__name">macOS</span>
+          <span class="platform__file" data-platform-file>.dmg</span>
+        </a>
+        <a
+          class="platform rise"
+          data-platform="windows"
+          href="https://github.com/berrutti/beatmatcher/releases/latest"
+        >
+          <span class="platform__name">Windows</span>
+          <span class="platform__file" data-platform-file>.exe</span>
+        </a>
+        <a
+          class="platform rise"
+          data-platform="linux"
+          href="https://github.com/berrutti/beatmatcher/releases/latest"
+        >
+          <span class="platform__name">Linux</span>
+          <span class="platform__file" data-platform-file>.AppImage, experimental</span>
+        </a>
+      </div>
+      <div class="mac-note rise">
+        <p>
+          The app is not code-signed, so macOS blocks it on first launch. After dragging it to
+          Applications, run this once in Terminal:
+        </p>
+        <div class="command">
+          <code data-command>xattr -cr /Applications/Beatmatcher.app</code>
+          <button class="command__copy" type="button" data-copy>Copy</button>
+        </div>
+      </div>
+      <aside class="warning rise">
+        <strong>Safety warning.</strong> beatmatcher is in active development and can fail in
+        unexpected ways: sudden volume spikes, full-scale noise or other glitches are possible. Do
+        not connect it to expensive speakers, amplifiers or other equipment without a limiter or
+        other protection in between.
+      </aside>
+    </section>
+
+    <footer class="footer">
+      <span>© 2026 Matias Berrutti. Free software under the GPL-3.0.</span>
+      <a href="https://github.com/berrutti/beatmatcher">github.com/berrutti/beatmatcher</a>
+    </footer>
+  </body>
+</html>

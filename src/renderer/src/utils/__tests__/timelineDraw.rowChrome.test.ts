@@ -6,7 +6,7 @@ import {
   drawDeckRowChrome,
   type RowLayout
 } from '@renderer/utils/timelineDraw';
-import type { DeckLaneKey } from '@renderer/utils/types';
+import type { EditableLaneKey } from '@renderer/utils/types';
 
 type Fill = { style: string; x: number; y: number; w: number; h: number };
 type Label = { text: string; y: number; alpha: number; clip: Rect | null };
@@ -21,7 +21,7 @@ const ROW: RowLayout = {
 };
 
 type ChromeOverrides = {
-  openLane?: DeckLaneKey | null;
+  openLane?: EditableLaneKey | null;
   badgeAlpha?: number;
   menuOpen?: boolean;
   solo?: boolean;

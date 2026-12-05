@@ -1,0 +1,17 @@
+{
+  "label": "v8.4.0",
+  "capturedAt": "2026-12-01T18:24:40.657Z",
+  "shots": {
+    "performance": {
+      "file": "performance.png",
+      "width": 3104,
+      "height": 2080,
+      "regions": {
+        "deck": [0.0361, 0.1365, 0.3093, 0.1923],
+        "mixer": [0.3454, 0.1365, 0.3093, 0.3846],
+        "library": [0.0361, 0.5212, 0.9278, 0.425]
+      }
+    },
+    "edit": { "file": "edit.png", "width": 3104, "height": 2080, "regions": {} }
+  }
+}

@@ -24,7 +24,7 @@
     "savingRecording": "Saving recording",
     "hideProgress": "Hide",
     "savingHint": "Runs in the background. Playback is unaffected.",
-    "masterHint": "Master volume: double-click to reset",
+    "masterHint": "Master volume. {gesture} to reset",
     "fourDecks": "4 decks",
     "twoDecks": "2 decks",
     "waveforms": "Waveforms",
@@ -35,11 +35,22 @@
     "notConfigured": "Not configured",
     "channel": "Ch {n1}-{n2}",
     "cue": "CUE",
-    "cueMixHint": "CUE/MIX: blend cue with master in headphones",
+    "cueMixHint": "CUE/MIX: blend cue with master in headphones. {gesture} to reset",
     "mix": "Mix"
   },
   "settings": {
     "title": "Settings",
+    "panes": {
+      "audio": "Audio",
+      "mixer": "Mixer",
+      "decks": "Decks",
+      "control": "Control",
+      "appearance": "Appearance"
+    },
+    "filter": {
+      "placeholder": "Filter settings",
+      "noMatch": "No settings match that."
+    },
     "close": "Close",
     "limiter": {
       "title": "Master limiter",
@@ -118,6 +129,12 @@
       "unit": "decks",
       "hint": "Number of active decks. Takes effect immediately and is remembered across sessions."
     },
+    "mixer": {
+      "title": "EQ",
+      "threeBand": "3 band",
+      "fourBand": "4 band",
+      "hint": "The 3 band is a low shelf, a mid bell and a high shelf. The 4 band splits the mid in two and its outer bands sweep all the way to silence. Changing this resets the EQ knobs; faders and filters keep their positions."
+    },
     "language": {
       "title": "Language",
       "en": "English",
@@ -168,7 +185,6 @@
     "colBpm": "BPM",
     "colAdded": "Added",
     "colDecks": "Send to",
-    "colTracks": "Tracks",
     "colArtist": "Artist",
     "colAlbum": "Album",
     "colAlbumArtist": "Album artist",
@@ -233,7 +249,7 @@
     "ejectTitle": "Eject track",
     "quantizeTitle": "Quantize: snap cue and loop to the beat grid",
     "quantizeNeedsGrid": "Quantize needs a beat grid: set the BPM first",
-    "pitchHint": "Pitch: double-click to reset",
+    "pitchHint": "Pitch. {gesture} to reset",
     "notLoaded": "Load a track",
     "artist": "Artist:",
     "track": "Track:",
@@ -257,27 +273,42 @@
     "cue": "CUE",
     "cueHint": "Toggle CUE: Space + number key",
     "filterToggle": "Toggle filter",
-    "filterHint": "Filter: double-click to reset",
-    "eqHint": "EQ: double-click to reset",
-    "faderHint": "Channel volume: double-click to reset",
+    "filterHint": "Filter. {gesture} to reset",
+    "eqHint": "EQ. {gesture} to reset",
+    "faderHint": "Channel volume. {gesture} to reset",
     "assignA": "A",
     "assignB": "B",
     "assignHint": "Assign to crossfader: A or B, neither to bypass",
-    "xfaderHint": "Crossfader: double-click to centre"
+    "xfaderHint": "Crossfader. {gesture} to centre",
+    "reverb": "Reverb",
+    "sendHint": "How much of this channel feeds the reverb. {gesture} to reset",
+    "tail": "Tail",
+    "tailRange": "{min}–{max} sec",
+    "tailHint": "How long the reverb rings. {gesture} to reset",
+    "resonance": "Resonance",
+    "resonanceHint": "Filter resonance, from mild to wild. {gesture} to reset"
+  },
+  "resetGesture": {
+    "click": "Click",
+    "doubleClick": "Double-click"
   },
   "session": {
     "dropHint": "Drop a recorded session here, or click to open",
     "noTrackInfo": "No track info. Load tracks in Performance mode first, then record.",
     "lanes": {
-      "gain": "Gain",
-      "filter": "Filter",
+      "fader/gain": "Gain",
+      "send/amount": "Reverb",
+      "filter/value": "Filter",
       "rate": "Pitch",
-      "eqLow": "EQ Low",
-      "eqMid": "EQ Mid",
-      "eqHigh": "EQ High",
+      "eq/low": "EQ Low",
+      "eq/lowMid": "EQ Low Mid",
+      "eq/highMid": "EQ High Mid",
+      "eq/high": "EQ High",
       "jog": "Jog",
-      "masterGain": "Master",
-      "xfader": "Crossfader"
+      "gain/gain": "Master",
+      "xfader/position": "Crossfader",
+      "filter/resonance": "Resonance",
+      "reverb/tail": "Tail"
     },
     "rendering": "Rendering...",
     "renderWav": "Render WAV",

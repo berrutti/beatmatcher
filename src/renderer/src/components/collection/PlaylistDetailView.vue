@@ -1,6 +1,15 @@
 <template>
-  <div class="collection__body collection__body--playlist">
-    <div :ref="setPlaylistListEl" class="collection__list">
+  <div ref="bodyEl" class="collection__body collection__body--playlist">
+    <div
+      :ref="setPlaylistListEl"
+      class="collection__list"
+      :class="{
+        'collection__list--drop-target': insertIdx !== null && playlistItems.length === 0
+      }"
+      :style="showAddSection ? { flex: `${1 - addShare} 1 0` } : undefined"
+      @pointermove="onListPointerMove"
+      @pointerleave="insertIdx = null"
+    >
       <div v-if="playlistItems.length === 0" class="collection__empty" style="height: 60px">
         {{ $t('browser.emptyPlaylist') }}
       </div>
@@ -10,11 +19,11 @@
         :on-header-contextmenu="onHeaderContextmenu"
       >
         <template #colgroup>
-          <col :style="{ width: TABLE_CHROME_WIDTH.playlistGrip + 'px' }" />
-          <col :style="{ width: TABLE_CHROME_WIDTH.playlistIdx + 'px' }" />
+          <col :style="{ width: PLAYLIST_CHROME_WIDTH.playlistGrip + 'px' }" />
+          <col :style="{ width: PLAYLIST_CHROME_WIDTH.playlistIdx + 'px' }" />
           <TableColgroup :fields="store.orderedVisibleColumns" :get-width="columnWidth" />
           <col :style="{ width: actionsColumnWidth + 'px' }" />
-          <col :style="{ width: TABLE_CHROME_WIDTH.remove + 'px' }" />
+          <col :style="{ width: PLAYLIST_CHROME_WIDTH.remove + 'px' }" />
         </template>
         <template #header>
           <TableHeaderCell></TableHeaderCell>
@@ -39,12 +48,15 @@
           :class="{
             'collection__playlist-track--dragging': playlistDragFromIdx === index,
             'collection__item--played': mixerStore.playedPaths.has(item.path),
-            'collection__item--cursor': isCursor(item.path)
+            'collection__item--cursor': isCursor(item.path),
+            'collection__playlist-track--insert-before': insertIdx === index,
+            'collection__playlist-track--insert-after':
+              insertIdx === playlistItems.length && index === playlistItems.length - 1
           }"
           :data-row-key="item.path"
           :style="rowShiftStyle(index)"
           @pointerdown="onPlaylistTrackPointerDown($event, index)"
-          @dblclick="onTrackDblClickByPath(item.path)"
+          @dblclick="loadToBestDeck(item.path)"
           @contextmenu.prevent="item.entry && contextMenuEl?.open($event, item.entry.id)"
         >
           <td
@@ -107,40 +119,40 @@
       </Table>
     </div>
 
-    <div class="collection__add-section">
-      <button
-        class="collection__add-toggle"
-        tabindex="-1"
-        @click="showAddSection = !showAddSection"
-      >
-        {{ showAddSection ? '▾' : '▸' }} {{ $t('browser.addTracks') }}
-      </button>
-      <div v-if="showAddSection" class="collection__add-body">
-        <Search v-model="addSectionSearch" :full-width="true" />
-        <div v-if="addableTracks.length === 0" class="collection__empty" style="height: 40px">
-          {{
-            store.tracks.filter((t) => t.status === 'ready').length === 0
-              ? $t('browser.noAnalyzed')
-              : $t('browser.allInPlaylist')
-          }}
-        </div>
-        <div
-          v-for="track in addableTracks"
-          :key="track.id"
-          class="collection__item"
-          style="cursor: default"
+    <div
+      class="collection__add-section"
+      :class="{ 'collection__add-section--open': showAddSection }"
+      :style="showAddSection ? { flex: `${addShare} 1 0` } : undefined"
+    >
+      <div
+        v-if="showAddSection"
+        class="collection__add-resize"
+        @pointerdown="onResizePointerDown"
+      />
+      <div class="collection__add-bar">
+        <button
+          class="collection__add-toggle"
+          tabindex="-1"
+          @click="showAddSection = !showAddSection"
         >
-          <span class="collection__item-name" v-tooltip="track.title ?? displayName(track.name)">{{
-            track.title ?? displayName(track.name)
-          }}</span>
-          <span v-if="store.getBpm(track) !== null" class="collection__item-bpm">
-            {{ store.getBpm(track)?.toFixed(1) }} BPM
-          </span>
-          <button tabindex="-1" class="collection__item-btn" @click="onAddToActivePlaylist(track)">
+          <span class="collection__add-chevron">{{ showAddSection ? '▾' : '▸' }}</span>
+          {{ $t('browser.addTracks') }}
+        </button>
+        <Search v-if="showAddSection" v-model="addSectionSearch" />
+      </div>
+      <AllTracksView
+        v-if="showAddSection"
+        class="collection__add-body"
+        :tracks="addableTracks"
+        :empty-message="addableEmptyMessage"
+        :drop-outside-decks="dropOnPlaylist"
+      >
+        <template #row-action="{ track }">
+          <button tabindex="-1" class="collection__item-btn" @click.stop="addToPlaylist(track)">
             +
           </button>
-        </div>
-      </div>
+        </template>
+      </AllTracksView>
     </div>
 
     <BpmModal
@@ -155,34 +167,37 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, watch, nextTick } from 'vue';
+import { ref, computed, watch, nextTick, onUnmounted } from 'vue';
+import { useI18n } from 'vue-i18n';
 import {
   useCollectionStore,
   isMetadataField,
   type CollectionEntry
 } from '@renderer/stores/collection';
-import { useDecksStore } from '@renderer/stores/decks';
-import { useAppModeStore } from '@renderer/stores/appMode';
 import { useMixerStore } from '@renderer/stores/mixer';
 import { useElementSize } from '@renderer/composables/useElementSize';
 import {
   useColumnResize,
   usePinnedColumnsWidth,
   columnCellClass,
-  TABLE_CHROME_WIDTH as BASE_TABLE_CHROME_WIDTH
+  TABLE_CHROME_WIDTH
 } from '@renderer/composables/useColumnResize';
 import { startTrackDrag } from '@renderer/composables/useTrackDrag';
 import { reorderShift } from '@renderer/utils/reorderShift';
-import { targetIndexAt } from '@renderer/utils/dropIndex';
+import { insertIndexAt, targetIndexAt } from '@renderer/utils/dropIndex';
+import { matchesTrackQuery } from '@renderer/utils/trackSearch';
 import { useBpmModal } from '@renderer/composables/useBpmModal';
 import { useRowCursor } from '@renderer/composables/useRowCursor';
-import { playlistListId } from '@renderer/stores/browse';
+import { playlistListId, useBrowseStore } from '@renderer/stores/browse';
+import { lowerPaneShare } from '@renderer/utils/splitShare';
+import { TRACK_ROW_HEIGHT } from '@renderer/utils/rowWindow';
+import { useLoadToBestDeck } from '@renderer/composables/useLoadToBestDeck';
 import { useColumnVisibilityMenuTrigger } from '@renderer/composables/useColumnVisibilityMenuTrigger';
 import { displayName, formatAddedDate } from '@renderer/utils/trackDisplay';
-import { loadToDeck } from '@renderer/utils/deckDrop';
 import { useDeckButtons } from '@renderer/composables/useDeckButtons';
 import BpmModal from '@renderer/components/modals/BpmModal.vue';
 import Search from '@renderer/components/collection/Search.vue';
+import AllTracksView from '@renderer/components/collection/AllTracksView.vue';
 import Buttons from '@renderer/components/collection/Buttons.vue';
 import Table from '@renderer/components/collection/Table.vue';
 import TableColgroup from '@renderer/components/collection/TableColgroup.vue';
@@ -194,25 +209,24 @@ import ColumnVisibilityMenu from '@renderer/components/collection/ColumnVisibili
 
 const props = defineProps<{ playlistId: string }>();
 
+const { t } = useI18n();
+
 const store = useCollectionStore();
-const decksStore = useDecksStore();
-const appModeStore = useAppModeStore();
+const loadToBestDeck = useLoadToBestDeck();
 const mixerStore = useMixerStore();
 
 const contextMenuEl = ref<InstanceType<typeof TrackContextMenu> | null>(null);
 const { columnMenuEl, onHeaderContextmenu } = useColumnVisibilityMenuTrigger();
 
-// Chrome shared with the main table (status/actions/remove) plus the two
-// leading columns unique to the playlist-detail table.
-const TABLE_CHROME_WIDTH = { ...BASE_TABLE_CHROME_WIDTH, playlistIdx: 28, playlistGrip: 20 };
+const PLAYLIST_CHROME_WIDTH = { ...TABLE_CHROME_WIDTH, playlistIdx: 28, playlistGrip: 20 };
 const { columnWidth: actionsColumnWidth } = useDeckButtons();
 
 const playlistDetailFixedTotal = computed(
   () =>
-    TABLE_CHROME_WIDTH.playlistIdx +
-    TABLE_CHROME_WIDTH.playlistGrip +
+    PLAYLIST_CHROME_WIDTH.playlistIdx +
+    PLAYLIST_CHROME_WIDTH.playlistGrip +
     actionsColumnWidth.value +
-    TABLE_CHROME_WIDTH.remove
+    PLAYLIST_CHROME_WIDTH.remove
 );
 
 const playlistDetail = useElementSize();
@@ -254,7 +268,7 @@ const playlistItems = computed((): PlaylistItem[] => {
   const playlist = activePlaylist.value;
   if (!playlist) return [];
   return playlist.paths.map((path) => {
-    const entry = store.tracks.find((t) => t.path === path) ?? null;
+    const entry = store.tracks.find((track) => track.path === path) ?? null;
     const label = entry
       ? (entry.title ?? displayName(entry.name))
       : (path.split('/').pop() ?? path);
@@ -281,23 +295,108 @@ const addSectionSearch = ref('');
 const addableTracks = computed(() => {
   const playlist = activePlaylist.value;
   if (!playlist) return [];
-  const q = addSectionSearch.value.trim().toLowerCase();
-  return store.tracks.filter((t) => {
-    if (!t.path || t.status !== 'ready') return false;
-    if (playlist.paths.includes(t.path)) return false;
-    if (!q) return true;
-    const label = t.title ?? displayName(t.name);
-    return label.toLowerCase().includes(q);
+  return store.tracks.filter((track) => {
+    if (!track.path || track.status !== 'ready') return false;
+    if (playlist.paths.includes(track.path)) return false;
+    return matchesTrackQuery(track, displayName(track.name), addSectionSearch.value);
   });
 });
 
-function removeFromActivePlaylist(path: string) {
-  store.removeFromPlaylist(props.playlistId, path);
+const addableEmptyMessage = computed(() => {
+  if (!store.tracks.some((track) => track.status === 'ready')) return t('browser.noAnalyzed');
+  return addSectionSearch.value.trim() ? t('browser.noResults') : t('browser.allInPlaylist');
+});
+
+function addToPlaylist(track: CollectionEntry) {
+  if (track.path) store.addToPlaylist(props.playlistId, track.path);
 }
 
-function onAddToActivePlaylist(track: CollectionEntry) {
-  if (!track.path) return;
-  store.addToPlaylist(props.playlistId, track.path);
+const browse = useBrowseStore();
+const bodyEl = ref<HTMLElement | null>(null);
+const draggedShare = ref<number | null>(null);
+const addShare = computed(() => draggedShare.value ?? browse.addTracksShare);
+
+const MIN_PLAYLIST_PX = 2 * TRACK_ROW_HEIGHT;
+const MIN_ADD_SECTION_PX = 3 * TRACK_ROW_HEIGHT;
+
+let stopResize: (() => void) | null = null;
+
+function onResizePointerDown(event: PointerEvent) {
+  const body = bodyEl.value;
+  if (event.button !== 0 || !body) return;
+  event.preventDefault();
+  const rect = body.getBoundingClientRect();
+  document.body.style.cursor = 'row-resize';
+
+  function onMove(move: PointerEvent) {
+    draggedShare.value = lowerPaneShare(
+      move.clientY,
+      rect.top,
+      rect.height,
+      MIN_PLAYLIST_PX,
+      MIN_ADD_SECTION_PX
+    );
+  }
+
+  function stop() {
+    window.removeEventListener('pointermove', onMove);
+    window.removeEventListener('pointerup', stop);
+    window.removeEventListener('pointercancel', stop);
+    document.body.style.cursor = '';
+    if (draggedShare.value !== null) browse.setAddTracksShare(draggedShare.value);
+    draggedShare.value = null;
+    stopResize = null;
+  }
+
+  stopResize = stop;
+  window.addEventListener('pointermove', onMove);
+  window.addEventListener('pointerup', stop);
+  window.addEventListener('pointercancel', stop);
+}
+
+onUnmounted(() => stopResize?.());
+
+const insertIdx = ref<number | null>(null);
+
+watch(
+  () => store.draggingPath,
+  (path) => {
+    if (path === null) insertIdx.value = null;
+  }
+);
+
+function playlistRows(): HTMLElement[] {
+  return Array.from(
+    playlistListEl.value?.querySelectorAll<HTMLElement>('.collection__playlist-track') ?? []
+  );
+}
+
+function playlistInsertIndex(clientY: number, rows = playlistRows()): number {
+  const firstRow = rows[0];
+  if (!firstRow) return 0;
+  const rect = firstRow.getBoundingClientRect();
+  return insertIndexAt(clientY, rect.top, rect.height, rows.length);
+}
+
+function onListPointerMove(event: PointerEvent) {
+  const path = store.draggingPath;
+  if (path === null || !activePlaylist.value || activePlaylist.value.paths.includes(path)) return;
+  insertIdx.value = playlistInsertIndex(event.clientY);
+}
+
+function dropOnPlaylist(path: string, clientX: number, clientY: number): HTMLElement | null {
+  const listEl = playlistListEl.value;
+  const under = document.elementFromPoint(clientX, clientY);
+  if (!listEl || !under || !listEl.contains(under)) return null;
+  const rows = playlistRows();
+  const index = playlistInsertIndex(clientY, rows);
+  const landing = rows[index] ?? rows.at(-1) ?? listEl;
+  store.addToPlaylist(props.playlistId, path, index);
+  return landing;
+}
+
+function removeFromActivePlaylist(path: string) {
+  store.removeFromPlaylist(props.playlistId, path);
 }
 
 const playlistDragFromIdx = ref<number | null>(null);
@@ -388,12 +487,4 @@ function onGripPointerDown(event: PointerEvent, fromIdx: number) {
 }
 
 const { bpmModalTrackId, bpmModalCurrentBpm, openBpmModal, onBpmSubmit } = useBpmModal();
-
-function onTrackDblClickByPath(path: string) {
-  const entry = store.tracks.find((t) => t.path === path);
-  if (!entry || entry.status !== 'ready') return;
-  const target = decksStore.bestAvailableDeck(appModeStore.mode === 'edit');
-  if (!target) return;
-  loadToDeck(path, target);
-}
 </script>

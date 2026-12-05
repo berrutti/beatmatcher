@@ -7,6 +7,8 @@ export const STORAGE_KEYS = {
   metadataOverrides: 'beatmatcher.library.metadata-overrides',
 
   deckCount: 'beatmatcher.ui.deck-count',
+  mixerId: 'beatmatcher.ui.mixer-id',
+  settingsPane: 'beatmatcher.ui.settings-pane',
   bigLibrary: 'beatmatcher.ui.big-library',
   showWaveformStrip: 'beatmatcher.ui.show-waveform-strip',
   locale: 'beatmatcher.ui.locale',
@@ -16,6 +18,7 @@ export const STORAGE_KEYS = {
   sessionMasterLane: 'beatmatcher.ui.session-master-lane',
   sessionWaveformHeight: 'beatmatcher.ui.session-waveform-height',
   browserColumns: 'beatmatcher.ui.browser-columns',
+  addTracksShare: 'beatmatcher.ui.add-tracks-share',
   skipDiscardConfirm: 'beatmatcher.ui.skip-recovery-discard-confirm',
 
   midiDeckAssignments: 'beatmatcher.midi.deck-assignments'

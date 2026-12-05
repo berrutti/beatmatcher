@@ -12,6 +12,7 @@ vi.mock('@renderer/utils/deckDrop', () => ({
 
 import { useBrowseStore, playlistListId } from '../browse';
 import { loadToDeck } from '@renderer/utils/deckDrop';
+import { STORAGE_KEYS } from '@renderer/utils/storage';
 
 const mockedLoadToDeck = vi.mocked(loadToDeck);
 
@@ -155,5 +156,32 @@ describe('the browse cursor', () => {
     browse.loadCursorInto('A');
 
     expect(mockedLoadToDeck).not.toHaveBeenCalled();
+  });
+});
+
+describe('the add tracks split', () => {
+  beforeEach(() => {
+    localStorage.clear();
+    setActivePinia(createPinia());
+  });
+
+  it('starts even', () => {
+    expect(useBrowseStore().addTracksShare).toBe(0.5);
+  });
+
+  it('keeps the split it was dragged to across a restart', () => {
+    useBrowseStore().setAddTracksShare(0.3);
+
+    setActivePinia(createPinia());
+
+    expect(useBrowseStore().addTracksShare).toBe(0.3);
+  });
+
+  it('starts even when what was stored is not a share', () => {
+    for (const stored of ['"half"', '0', '1', '-0.2', 'null']) {
+      localStorage.setItem(STORAGE_KEYS.addTracksShare, stored);
+      setActivePinia(createPinia());
+      expect(useBrowseStore().addTracksShare, stored).toBe(0.5);
+    }
   });
 });

@@ -69,15 +69,21 @@
       max="1"
       step="0.01"
       :value="mixer.masterGain"
-      v-tooltip="$t('topStrip.masterHint')"
+      v-tooltip="
+        $t('topStrip.masterHint', {
+          gesture: $t(
+            settings.sliderClickResets ? 'resetGesture.click' : 'resetGesture.doubleClick'
+          )
+        })
+      "
       v-slider-reset="{
         enabled: settings.sliderClickResets,
-        reset: () => mixer.setMasterGain(1)
+        reset: mixer.resetMasterGain
       }"
       @input="(e) => mixer.setMasterGain(parseFloat((e.target as HTMLInputElement).value))"
-      @dblclick="mixer.setMasterGain(1)"
+      @dblclick="mixer.resetMasterGain()"
     />
-    <span class="topstrip__master-value">{{ Math.round(mixer.masterGain * 100) }}</span>
+    <span class="topstrip__master-value">{{ formatGainDb(mixer.masterGain) }}</span>
 
     <div class="topstrip__meters">
       <span class="topstrip__meter-label">L</span>
@@ -136,7 +142,13 @@
           max="1"
           step="0.01"
           :value="mixer.cueMix"
-          v-tooltip="$t('topStrip.cueMixHint')"
+          v-tooltip="
+            $t('topStrip.cueMixHint', {
+              gesture: $t(
+                settings.sliderClickResets ? 'resetGesture.click' : 'resetGesture.doubleClick'
+              )
+            })
+          "
           v-slider-reset="{ enabled: settings.sliderClickResets, reset: () => mixer.setCueMix(0) }"
           @input="(e) => mixer.setCueMix(parseFloat((e.target as HTMLInputElement).value))"
           @dblclick="mixer.setCueMix(0)"
@@ -188,6 +200,7 @@ import { DECKS_DISPOSITION, useDecksStore } from '@renderer/stores/decks';
 import { useAppModeStore } from '@renderer/stores/appMode';
 import { useSessionEditStore } from '@renderer/stores/sessionEdit';
 import { useSettingsStore } from '@renderer/stores/settings';
+import { formatGainDb } from '@renderer/utils/paramDisplay';
 import { vuParam, smoothParam, stepPeak, type PeakState } from '@renderer/utils/meter';
 import { dateStamp } from '@renderer/utils/time';
 
@@ -468,7 +481,7 @@ onUnmounted(() => {
   font-size: 9px;
   color: var(--color-muted);
   font-variant-numeric: tabular-nums;
-  min-width: 18px;
+  min-width: 7ch;
   text-align: right;
 }
 

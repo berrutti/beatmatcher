@@ -20,6 +20,7 @@ import {
   type SublaneLayout
 } from '@renderer/utils/timelineDraw';
 import type { ViewContext } from '@renderer/utils/timelineEngine';
+import { blocksForDeck } from '@renderer/utils/sessionCore';
 import { MASTER_ROW_ID, type Clip } from '@renderer/utils/types';
 
 // ms -> x as identity-ish. Pt.x in these tests is given directly in ms units.
@@ -44,7 +45,7 @@ function clipAt(deck: string, startMs: number, endMs: number, loop = false): Cli
 
 describe('filterSelectionItem', () => {
   it('frames the tinted band, keeping its bottom border clear of the row divider', () => {
-    const lane: SublaneLayout = { key: 'filter', top: 100, height: 80 };
+    const lane: SublaneLayout = { key: 'filter/value', top: 100, height: 80 };
     const rects: { x: number; y: number; w: number; h: number }[] = [];
     const ctx = {
       strokeStyle: '',
@@ -65,7 +66,7 @@ describe('filterSelectionItem', () => {
 
 describe('lane hit-test', () => {
   it('reports the deck lane value area, not its frame', () => {
-    const lane: SublaneLayout = { key: 'filter', top: 100, height: 80 };
+    const lane: SublaneLayout = { key: 'filter/value', top: 100, height: 80 };
     const hit = laneSurfaceItem(lane, 'A', undefined, [], new Map(), '#ffffff').hitTest(
       { x: LABEL_W + 10, y: 140 },
       vc
@@ -76,14 +77,11 @@ describe('lane hit-test', () => {
   });
 
   it('reports a master lane as a lane so it draws like a deck lane', () => {
-    const item = masterLaneItem(
-      { key: 'masterGain', top: 200, height: 20 },
-      { gain: [], xfader: [] }
-    );
+    const item = masterLaneItem({ key: 'gain/gain', top: 200, height: 20 }, { params: {} });
     const hit = item.hitTest({ x: LABEL_W + 10, y: 210 }, vc);
     expect(hit?.target).toBe('lane');
     expect(hit?.deck).toBe(MASTER_ROW_ID);
-    expect(hit?.part).toBe('masterGain');
+    expect(hit?.part).toBe('gain/gain');
     expect(hit?.data).toEqual({
       top: 200 + MASTER_GAIN_INSET_Y,
       height: 20 - 2 * MASTER_GAIN_INSET_Y
@@ -95,14 +93,14 @@ describe('lane hit-test', () => {
       200,
       40,
       [
-        { key: 'masterGain', top: 200, height: 20 },
-        { key: 'xfader', top: 220, height: 20 }
+        { key: 'gain/gain', top: 200, height: 20 },
+        { key: 'xfader/position', top: 220, height: 20 }
       ],
       (key) => key,
       null
     );
-    expect(item.hitTest({ x: LABEL_W - 5, y: 210 }, vc)?.part).toBe('masterGain');
-    expect(item.hitTest({ x: LABEL_W - 5, y: 230 }, vc)?.part).toBe('xfader');
+    expect(item.hitTest({ x: LABEL_W - 5, y: 210 }, vc)?.part).toBe('gain/gain');
+    expect(item.hitTest({ x: LABEL_W - 5, y: 230 }, vc)?.part).toBe('xfader/position');
     expect(item.hitTest({ x: LABEL_W - 5, y: 230 }, vc)?.target).toBe('laneDropdown');
   });
 });
@@ -116,7 +114,7 @@ describe('clip hit-test', () => {
     lanes: []
   } as unknown as RowLayout;
   const clips = [clipAt('A', 1000, 5000)];
-  const item = clipBandItem(row, clips, [], new Map(), '#fff', true, []);
+  const item = clipBandItem(row, clips, blocksForDeck(clips, 'A'), [], new Map(), '#fff', true, []);
 
   it('reports a trim edge only within the grab tolerance, body otherwise', () => {
     expect(item.hitTest({ x: 1000, y: 10 }, vc)?.part).toBe('start');
@@ -132,8 +130,9 @@ describe('clip hit-test', () => {
 
   it('loop blocks expose no trim edges (they move whole)', () => {
     const loopClips = [clipAt('A', 1000, 5000, true)];
-    expect(blockAtPoint(loopClips, 'A', 1000, vc)?.edge).toBeNull();
-    expect(blockAtPoint(loopClips, 'A', 5000, vc)?.edge).toBeNull();
+    const loopBlocks = blocksForDeck(loopClips, 'A');
+    expect(blockAtPoint(loopBlocks, 1000, vc)?.edge).toBeNull();
+    expect(blockAtPoint(loopBlocks, 5000, vc)?.edge).toBeNull();
   });
 
   it('returns null left of the label column', () => {
@@ -195,7 +194,7 @@ describe('deckChromeItem label column', () => {
     top: 100,
     height: 200,
     waveformHeight: 80,
-    lanes: [{ key: 'filter', top: 180, height: 120 }]
+    lanes: [{ key: 'filter/value', top: 180, height: 120 }]
   } as unknown as RowLayout;
   const chrome = {
     accent: '#fff',
@@ -223,7 +222,7 @@ describe('deckChromeItem label column', () => {
 });
 
 describe('a filter-active region shares its lane with the value curve', () => {
-  const lane: SublaneLayout = { key: 'filter', top: 100, height: 90 };
+  const lane: SublaneLayout = { key: 'filter/value', top: 100, height: 90 };
   const span = { startMs: 1000, endMs: 5000 };
   const item = filterRegionItem(lane, 'A', span);
   const midY = lane.top + lane.height / 2;

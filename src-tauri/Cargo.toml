@@ -17,6 +17,14 @@ crate-type = ["staticlib", "cdylib", "rlib"]
 name = "compare_session"
 path = "src/bin/compare_session.rs"
 
+[[bin]]
+name = "screenshot_fixtures"
+path = "src/bin/screenshot_fixtures.rs"
+
+[[bin]]
+name = "mix"
+path = "src/bin/mix.rs"
+
 [build-dependencies]
 tauri-build = { version = "2.5.6", features = [] }
 

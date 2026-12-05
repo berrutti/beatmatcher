@@ -6,10 +6,10 @@ import type { DeckLanes, LanePoint } from '@renderer/utils/types';
 type Stroke = { alpha: number; color: string; from: [number, number]; to: [number, number] };
 type Fill = { color: string; x: number; y: number; w: number; h: number };
 
-const MIXER = 'classic-3band';
+const MIXER = 'classic-4band';
 const CANVAS_W = 500;
 const VIEW_MS = 10_000;
-const LANE: SublaneLayout = { key: 'gain', top: 100, height: 80 };
+const LANE: SublaneLayout = { key: 'fader/gain', top: 100, height: 80 };
 let lanes: SublaneLayout[] = [LANE];
 
 function deckLanes(
@@ -18,11 +18,7 @@ function deckLanes(
   filter: LanePoint[] = []
 ): DeckLanes {
   return {
-    gain,
-    eqLow: [],
-    eqMid: [],
-    eqHigh: [],
-    filter,
+    params: { 'fader/gain': gain, 'filter/value': filter },
     rate: [],
     rateMin: 0.9,
     rateMax: 1.1,
@@ -46,7 +42,7 @@ function strokesFor(
   gain: LanePoint[],
   spans: DeckLanes['filterActive'] = [],
   filter: LanePoint[] = [],
-  highlight: { lane: 'filter'; startMs: number; endMs: number } | null = null
+  highlight: { lane: string; startMs: number; endMs: number } | null = null
 ): Stroke[] {
   const strokes: Stroke[] = [];
   let alpha = 1;
@@ -123,7 +119,7 @@ function strokesFor(
 const flat = (stroke: Stroke) => stroke.from[1] === stroke.to[1];
 
 describe('a lane parked at its default is drawn tamer', () => {
-  const { defaultValue } = laneSpecs(MIXER).gain;
+  const { defaultValue } = laneSpecs(MIXER)['fader/gain'];
 
   it('dims a run held at the default', () => {
     const strokes = strokesFor([
@@ -183,7 +179,7 @@ describe('the neutral position is marked with a solid line', () => {
 
   it('dashes nothing on the filter lane', () => {
     dashes.length = 0;
-    lanes = [{ key: 'filter', top: 100, height: 80 }];
+    lanes = [{ key: 'filter/value', top: 100, height: 80 }];
     strokesFor([]);
     lanes = [LANE];
 
@@ -193,7 +189,7 @@ describe('the neutral position is marked with a solid line', () => {
 
 describe('a lane looks the same whatever is stacked around it', () => {
   const rate: SublaneLayout = { key: 'rate', top: 180, height: 80 };
-  const filter: SublaneLayout = { key: 'filter', top: 100, height: 80 };
+  const filter: SublaneLayout = { key: 'filter/value', top: 100, height: 80 };
 
   function backgroundOf(sublanes: SublaneLayout[], lane: SublaneLayout): Fill | undefined {
     return fillsForLanes(sublanes).find((fill) => fill.y === lane.top && fill.h === lane.height);
@@ -220,7 +216,7 @@ describe('a lane looks the same whatever is stacked around it', () => {
 
 describe('an active filter span', () => {
   it('tints the lane once, with no bar of its own', () => {
-    const lane: SublaneLayout = { key: 'filter', top: 100, height: 80 };
+    const lane: SublaneLayout = { key: 'filter/value', top: 100, height: 80 };
     fills.length = 0;
     const previous = lanes;
     lanes = [lane];
@@ -235,7 +231,7 @@ describe('an active filter span', () => {
 describe('the filter dead zone reads as off', () => {
   it('dims a run inside it, since the filter is doing nothing there', () => {
     const previous = lanes;
-    lanes = [{ key: 'filter', top: 100, height: 80 }];
+    lanes = [{ key: 'filter/value', top: 100, height: 80 }];
     const strokes = strokesFor(
       [],
       [],
@@ -261,7 +257,7 @@ describe('a value hovering on the dead-zone edge', () => {
       wobble.push({ ms, value: ms === 3000 || ms === 5000 || ms === 7000 ? -0.06 : 0 });
     }
     const previous = lanes;
-    lanes = [{ key: 'filter', top: 100, height: 80 }];
+    lanes = [{ key: 'filter/value', top: 100, height: 80 }];
     const strokes = strokesFor([], [], wobble);
     lanes = previous;
 
@@ -273,7 +269,7 @@ describe('a value hovering on the dead-zone edge', () => {
 describe('a curve passing through the dead zone', () => {
   function filterStrokes(points: LanePoint[]) {
     const previous = lanes;
-    lanes = [{ key: 'filter', top: 100, height: 80 }];
+    lanes = [{ key: 'filter/value', top: 100, height: 80 }];
     const strokes = strokesFor([], [], points);
     lanes = previous;
     return strokes.filter((stroke) => stroke.to[0] < CANVAS_W - 20);
@@ -316,7 +312,7 @@ describe('a curve passing through the dead zone', () => {
 describe('the span a reset would clear', () => {
   it('is drawn on the curve itself, leaving the rest of it alone', () => {
     const previous = lanes;
-    lanes = [{ key: 'filter', top: 100, height: 80 }];
+    lanes = [{ key: 'filter/value', top: 100, height: 80 }];
     const points: LanePoint[] = [
       { ms: 0, value: 0.6 },
       { ms: 3000, value: 0.6 },
@@ -324,9 +320,11 @@ describe('the span a reset would clear', () => {
       { ms: 9000, value: 0.9 }
     ];
     const plain = strokesFor([], [], points).filter((stroke) => stroke.to[0] < CANVAS_W - 20);
-    const lit = strokesFor([], [], points, { lane: 'filter', startMs: 0, endMs: 3000 }).filter(
-      (stroke) => stroke.to[0] < CANVAS_W - 20
-    );
+    const lit = strokesFor([], [], points, {
+      lane: 'filter/value',
+      startMs: 0,
+      endMs: 3000
+    }).filter((stroke) => stroke.to[0] < CANVAS_W - 20);
     lanes = previous;
 
     const colors = new Set(lit.map((stroke) => stroke.color));
@@ -346,8 +344,8 @@ describe('two moves either side of a crossing', () => {
 
   function litRuns(startMs: number, endMs: number) {
     const previous = lanes;
-    lanes = [{ key: 'filter', top: 100, height: 80 }];
-    const strokes = strokesFor([], [], points, { lane: 'filter', startMs, endMs }).filter(
+    lanes = [{ key: 'filter/value', top: 100, height: 80 }];
+    const strokes = strokesFor([], [], points, { lane: 'filter/value', startMs, endMs }).filter(
       (stroke) => stroke.to[0] < CANVAS_W - 20
     );
     lanes = previous;
@@ -369,7 +367,7 @@ describe('two moves either side of a crossing', () => {
 describe('a move whose drop was recorded on its last millisecond', () => {
   it('lights the move but not the flat line the drop leaves behind', () => {
     const previous = lanes;
-    lanes = [{ key: 'filter', top: 100, height: 80 }];
+    lanes = [{ key: 'filter/value', top: 100, height: 80 }];
     const strokes = strokesFor(
       [],
       [],
@@ -379,7 +377,7 @@ describe('a move whose drop was recorded on its last millisecond', () => {
         { ms: 4000, value: 0 },
         { ms: 9000, value: 0 }
       ],
-      { lane: 'filter', startMs: 1000, endMs: 4000 }
+      { lane: 'filter/value', startMs: 1000, endMs: 4000 }
     ).filter((stroke) => stroke.to[0] < CANVAS_W - 20);
     lanes = previous;
 

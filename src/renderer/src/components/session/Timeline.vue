@@ -1,21 +1,22 @@
 <template>
   <div class="timeline" ref="containerEl">
     <!-- Real scroll container so vertical overflow uses the browser's native
-         scrollbar. The canvas is sticky (always fills the viewport and redraws
-         the visible slice); the sizer is an empty spacer whose height is the
-         scrollable amount, giving the scrollbar its range. -->
+         scrollbar. -->
     <div class="timeline__scroll" ref="scrollEl" @scroll="onScroll">
-      <canvas
-        ref="canvasEl"
-        class="timeline__canvas"
-        @click="onCanvasClick"
-        @dblclick="onCanvasDblClick"
-        @contextmenu.prevent="onCanvasContextMenu"
-        @wheel="onCanvasWheel"
-        @mousedown="onCanvasMouseDown"
-        @mousemove="onCanvasHoverMove"
-        @mouseleave="onCanvasHoverLeave"
-      />
+      <div class="timeline__stage">
+        <canvas
+          ref="canvasEl"
+          class="timeline__canvas"
+          @click="onCanvasClick"
+          @dblclick="onCanvasDblClick"
+          @contextmenu.prevent="onCanvasContextMenu"
+          @wheel="onCanvasWheel"
+          @mousedown="onCanvasMouseDown"
+          @mousemove="onCanvasHoverMove"
+          @mouseleave="onCanvasHoverLeave"
+        />
+        <canvas ref="overlayEl" class="timeline__overlay" aria-hidden="true" />
+      </div>
       <div class="timeline__sizer" ref="sizerEl" aria-hidden="true" />
     </div>
   </div>
@@ -96,14 +97,14 @@
         <span class="lane-menu__arrow">▶</span>
         <div class="lane-menu__submenu">
           <button
-            v-for="key in DECK_LANE_KEYS"
+            v-for="key in controller.laneKeysForRow(deckMenu.deck)"
             :key="key"
             class="lane-menu__item"
             :class="{ 'lane-menu__item--refused': isLastLane(deckMenu.deck, key) }"
             v-tooltip="isLastLane(deckMenu.deck, key) ? $t('session.lastLane') : undefined"
             @click="onPickLaneFromMenu(key)"
           >
-            {{ $t(`session.lanes.${key}`) }}
+            {{ laneName(key) }}
             <span class="lane-menu__check">{{ laneIsShown(deckMenu.deck, key) ? '✓' : '' }}</span>
           </button>
         </div>
@@ -131,7 +132,7 @@
         v-tooltip="isLastLane(lanePicker.deck, key) ? $t('session.lastLane') : undefined"
         @click="onPickLane(key)"
       >
-        {{ $t(`session.lanes.${key}`) }}
+        {{ laneName(key) }}
         <span class="lane-menu__check">{{ laneIsShown(lanePicker.deck, key) ? '✓' : '' }}</span>
       </button>
     </div>
@@ -172,13 +173,15 @@
 <script setup lang="ts">
 import { ref, computed, watch, onMounted, onUnmounted } from 'vue';
 import { useI18n } from 'vue-i18n';
-import type { Clip, LoadedSpan, DeckLanes, MasterLanes, LanePoint } from '@renderer/utils/types';
-import {
-  DECK_LANE_KEYS,
-  MASTER_ROW_ID,
-  type DeckLaneKey,
-  type EditableLaneKey
+import type {
+  Clip,
+  LoadedSpan,
+  DeckLanes,
+  MasterLanes,
+  LanePoint,
+  TransportBlock
 } from '@renderer/utils/types';
+import { MASTER_ROW_ID, type EditableLaneKey } from '@renderer/utils/types';
 import type { ResetExtent } from '@renderer/utils/sessionCore';
 import {
   DECK_ORDER,
@@ -197,14 +200,15 @@ import {
 } from '@renderer/utils/badgeFade';
 import { overlapsRange } from '@renderer/utils/timelineView';
 import { TIMELINE_LOD_DEBOUNCE_MS } from '@renderer/utils/waveformLod';
+import { computeCanvasSize } from '@renderer/utils/canvasResize';
 import { renderScene, type SceneItem, type ViewContext } from '@renderer/utils/timelineEngine';
 import { useTimelineView } from '@renderer/composables/useTimelineView';
 import { useTimelineController } from '@renderer/composables/useTimelineController';
 import { useTimelineGestures } from '@renderer/composables/useTimelineGestures';
-import { buildScene } from '@renderer/composables/useTimelineScene';
+import { buildOverlay, buildScene } from '@renderer/composables/useTimelineScene';
 import { useSessionStore } from '@renderer/stores/session';
 import { useSessionEditStore } from '@renderer/stores/sessionEdit';
-import { DEFAULT_MIXER_ID } from '@renderer/stores/settings';
+import { LIVE_MIXER_ID } from '@renderer/stores/settings';
 import BpmModal from '@renderer/components/modals/BpmModal.vue';
 import type { BpmContext } from '@renderer/utils/timelineIntents';
 
@@ -218,6 +222,7 @@ const LOD_OVERSAMPLE = 1.5;
 const props = defineProps<{
   durationMs: number;
   clips: Clip[];
+  blocks: Record<string, TransportBlock[]>;
   loadedSpans: LoadedSpan[];
   playheadMs: number;
   deckLanes: Record<string, DeckLanes>;
@@ -236,23 +241,27 @@ const containerEl = ref<HTMLDivElement | null>(null);
 const scrollEl = ref<HTMLDivElement | null>(null);
 const sizerEl = ref<HTMLDivElement | null>(null);
 const canvasEl = ref<HTMLCanvasElement | null>(null);
+const overlayEl = ref<HTMLCanvasElement | null>(null);
 
 const camera = useTimelineView(
   () => props.durationMs,
-  () => sessionStore.session?.mixerId ?? DEFAULT_MIXER_ID
+  () => sessionStore.session?.mixerId ?? LIVE_MIXER_ID
 );
 const controller = useTimelineController({
   camera,
   getClips: () => props.clips,
   emitSeek: (ms) => emit('seek', ms),
-  requestRender: scheduleRender
+  requestRender: scheduleRender,
+  getMixerId: () => sessionStore.session?.mixerId ?? LIVE_MIXER_ID
 });
 const { deckMenu, lanePicker, filterMenu } = controller;
 
 // Last frame's scene: hit-testing runs against it with a freshly computed
 // ViewContext, which shares the canvas size so the geometry still lines up.
 let sceneItems: SceneItem[] = [];
+let overlayItems: SceneItem[] = [];
 let sceneRows: RowLayout[] = [];
+let playheadBottomY = 0;
 
 function viewContext(): ViewContext {
   const el = scrollEl.value;
@@ -262,7 +271,7 @@ function viewContext(): ViewContext {
 const gestures = useTimelineGestures({
   camera,
   emit: controller.handleIntent,
-  getItems: () => sceneItems,
+  getItems: () => [...sceneItems, ...overlayItems],
   getRows: () => sceneRows,
   getVc: viewContext,
   getClips: () => props.clips,
@@ -273,19 +282,55 @@ const gestures = useTimelineGestures({
   isEditMode: () => editStore.editMode,
   durationMs: () => props.durationMs,
   accentFor: controller.accentFor,
-  requestRender: scheduleRender,
+  requestOverlay: scheduleOverlay,
   setCursor: (cursor) => {
     if (canvasEl.value) canvasEl.value.style.cursor = cursor;
   }
 });
 
 let raf = 0;
-function scheduleRender(): void {
+let sceneStale = false;
+
+function scheduleFrame(): void {
   if (raf) return;
   raf = requestAnimationFrame(() => {
     raf = 0;
-    render();
+    if (sceneStale) {
+      sceneStale = false;
+      render();
+    }
+    renderOverlay();
   });
+}
+
+function scheduleRender(): void {
+  sceneStale = true;
+  scheduleFrame();
+}
+
+function scheduleOverlay(): void {
+  scheduleFrame();
+}
+
+// Assigning a canvas's size reallocates and clears it, so it happens only when the size changed.
+function contextFor(
+  canvas: HTMLCanvasElement,
+  cssWidth: number,
+  cssHeight: number
+): CanvasRenderingContext2D | null {
+  const dpr = window.devicePixelRatio || 1;
+  const size = computeCanvasSize(cssWidth, cssHeight, dpr);
+  if (!size) return null;
+  if (canvas.width !== size.width || canvas.height !== size.height) {
+    canvas.width = size.width;
+    canvas.height = size.height;
+  }
+  canvas.style.width = `${cssWidth}px`;
+  canvas.style.height = `${cssHeight}px`;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return null;
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  return ctx;
 }
 
 const badgeFades = new Map<string, BadgeFade>();
@@ -306,19 +351,10 @@ function render(): void {
   const canvas = canvasEl.value;
   const scroll = scrollEl.value;
   if (!canvas || !scroll) return;
-  const dpr = window.devicePixelRatio || 1;
   const cw = scroll.clientWidth;
   const ch = scroll.clientHeight;
-  if (cw === 0 || ch === 0) return;
-
-  canvas.width = cw * dpr;
-  canvas.height = ch * dpr;
-  canvas.style.width = cw + 'px';
-  canvas.style.height = ch + 'px';
-
-  const ctx = canvas.getContext('2d');
+  const ctx = contextFor(canvas, cw, ch);
   if (!ctx) return;
-  ctx.scale(dpr, dpr);
   ctx.fillStyle = '#111';
   ctx.fillRect(0, 0, cw, ch);
 
@@ -330,13 +366,12 @@ function render(): void {
     vc,
     decks: DECK_ORDER,
     clips: props.clips,
+    blocks: props.blocks,
     loadedSpans: props.loadedSpans,
     deckLanes: props.deckLanes,
     masterLanes: props.masterLanes,
     deckJog: props.deckJog,
     waveforms: props.waveforms,
-    playheadMs: props.playheadMs,
-    durationMs: props.durationMs,
     editMode: editStore.editMode,
     lanesFor: controller.lanesFor,
     masterLanesFor: controller.masterLanesFor,
@@ -344,7 +379,7 @@ function render(): void {
     waveformHeightFor: controller.waveformHeightOf,
     openLaneFor: openLaneOf,
     accentFor: controller.accentFor,
-    laneLabel: (key) => t(`session.lanes.${key}`),
+    laneLabel: laneName,
     deckLabel: (deck) => t('deck.label', { id: deck }),
     badgeLabel: (deck) => fades.get(deck)?.badge?.label ?? '',
     badgeAlphaFor: (deck) => {
@@ -356,8 +391,7 @@ function render(): void {
     audibleFor: (deck) => sessionStore.deckAudible(deck),
     soloFor: (deck) => fades.get(deck)?.badge?.solo ?? false,
     clipSelection: controller.clipSelection.value,
-    filterSelection: controller.filterSelection.value,
-    overlays: gestures.overlays()
+    filterSelection: controller.filterSelection.value
   });
 
   camera.setContentMetrics(scene.contentHeight, vc.scrollViewport.bottom - vc.scrollViewport.top);
@@ -367,6 +401,7 @@ function render(): void {
   if (scroll.scrollTop !== camera.scrollY.value) scroll.scrollTop = camera.scrollY.value;
   sceneItems = scene.items;
   sceneRows = scene.rows;
+  playheadBottomY = scene.playheadBottomY;
   renderScene(ctx, scene.items, vc);
 
   for (const fade of fades.values()) {
@@ -375,6 +410,30 @@ function render(): void {
       return;
     }
   }
+}
+
+function renderOverlay(): void {
+  const canvas = overlayEl.value;
+  const scroll = scrollEl.value;
+  if (!canvas || !scroll) return;
+  const cw = scroll.clientWidth;
+  const ch = scroll.clientHeight;
+  const ctx = contextFor(canvas, cw, ch);
+  if (!ctx) return;
+  ctx.clearRect(0, 0, cw, ch);
+
+  const vc = camera.viewContext(cw, ch);
+  overlayItems = buildOverlay({
+    rows: sceneRows,
+    playheadBottomY,
+    playheadMs: props.playheadMs,
+    durationMs: props.durationMs,
+    clips: props.clips,
+    decks: DECK_ORDER,
+    accentFor: controller.accentFor,
+    overlays: gestures.overlays()
+  });
+  renderScene(ctx, overlayItems, vc);
 }
 
 // The native scrollbar / wheel moved the container: mirror it into the camera so
@@ -491,7 +550,7 @@ function onResetLane(extent: ResetExtent): void {
   });
 }
 
-function onPickLaneFromMenu(lane: DeckLaneKey): void {
+function onPickLaneFromMenu(lane: EditableLaneKey): void {
   if (deckMenu.value) controller.toggleDeckLane(deckMenu.value.deck, lane);
 }
 
@@ -650,7 +709,10 @@ watch(
 
 watch(
   () => props.playheadMs,
-  (ms) => camera.followPlayhead(ms)
+  (ms) => {
+    camera.followPlayhead(ms);
+    scheduleOverlay();
+  }
 );
 
 // Clip takes precedence over a filter span.
@@ -709,9 +771,9 @@ onUnmounted(() => {
 watch(
   () => [
     props.clips,
+    props.blocks,
     props.loadedSpans,
     props.durationMs,
-    props.playheadMs,
     props.deckLanes,
     props.masterLanes,
     props.deckJog,
@@ -757,11 +819,20 @@ watch(
 }
 
 /* Sticky so the canvas stays pinned to the viewport top and keeps filling it
-   while the container scrolls; the render redraws the visible rows per scroll. */
-.timeline__canvas {
-  display: block;
+   while the container scrolls. */
+.timeline__stage {
   position: sticky;
   top: 0;
+}
+
+.timeline__canvas {
+  display: block;
+}
+
+.timeline__overlay {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
 }
 
 /* Empty spacer that gives the scroll container its scrollable height. Behind

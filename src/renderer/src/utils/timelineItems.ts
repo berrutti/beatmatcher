@@ -1,5 +1,5 @@
 import type { SceneItem, Rect, ViewContext, Hit } from '@renderer/utils/timelineEngine';
-import type { RowLayout, SublaneLayout } from '@renderer/utils/timelineDraw';
+import type { RowLayout, SublaneLayout, WaveColumns } from '@renderer/utils/timelineDraw';
 import {
   LABEL_W,
   TICK_H,
@@ -30,20 +30,18 @@ import {
   OVERVIEW_PARTS,
   type OverviewHit
 } from '@renderer/utils/timelineView';
-import { blocksForDeck, laneSpecs } from '@renderer/utils/sessionCore';
+import { laneSpecs } from '@renderer/utils/sessionCore';
 import type {
   TransportBlock,
   Clip,
   LoadedSpan,
   DeckLanes,
   MasterLanes,
-  MasterLaneKey,
   EditableLaneKey,
   LanePoint,
   FilterActiveSpan
 } from '@renderer/utils/types';
 import { MASTER_ROW_ID } from '@renderer/utils/types';
-import type { TrackWaveform } from '@renderer/utils/timelineDraw';
 
 // Thin grab tolerance for edges/separators, in pixels.
 const EDGE_GRAB_PX = 6;
@@ -104,8 +102,9 @@ export function deckChromeItem(row: RowLayout, chrome: DeckRowChrome): SceneItem
 export function clipBandItem(
   row: RowLayout,
   clips: Clip[],
+  blocks: TransportBlock[],
   loadedSpans: LoadedSpan[],
-  waveforms: Map<string, TrackWaveform>,
+  clipWaves: Map<Clip, WaveColumns>,
   accent: string,
   audible: boolean,
   selectionSpans: { startMs: number; endMs: number }[]
@@ -129,15 +128,7 @@ export function clipBandItem(
       }
       for (const clip of clips) {
         if (clip.deck === row.deckId && visible(clip.sessionStartMs, clip.sessionEndMs)) {
-          drawClip(
-            ctx,
-            clip,
-            waveforms.get(clip.trackPath),
-            row.top,
-            waveformH,
-            accent,
-            viewContext.msToX
-          );
+          drawClip(ctx, clip, clipWaves.get(clip), row.top, waveformH, accent, viewContext.msToX);
         }
       }
       if (!audible) {
@@ -167,7 +158,7 @@ export function clipBandItem(
     hitTest: (point, viewContext) => {
       if (point.y < row.top || point.y > row.top + row.waveformHeight || point.x < LABEL_W)
         return null;
-      const block = blockAtPoint(clips, row.deckId, point.x, viewContext);
+      const block = blockAtPoint(blocks, point.x, viewContext);
       if (block) {
         return {
           target: 'clip',
@@ -184,12 +175,10 @@ export function clipBandItem(
 // The edge zone shrinks with the block. At a fixed width every pixel of a narrow
 // block lands in an edge zone, often the neighbour's, trimming it instead.
 export function blockAtPoint(
-  clips: Clip[],
-  deck: string,
+  blocks: TransportBlock[],
   localX: number,
   viewContext: ViewContext
 ): { block: TransportBlock; edge: 'start' | 'end' | null } | null {
-  const blocks = blocksForDeck(clips, deck);
   for (const block of blocks) {
     const startX = viewContext.msToX(block.startMs);
     const endX = viewContext.msToX(block.endMs);
@@ -217,7 +206,7 @@ export function jogLaneItem(
   deck: string,
   curve: LanePoint[],
   clips: Clip[],
-  waveforms: Map<string, TrackWaveform>,
+  clipWaves: Map<Clip, WaveColumns>,
   accent: string
 ): SceneItem {
   return {
@@ -233,7 +222,7 @@ export function jogLaneItem(
         // The same range a gesture draws against, so a stroke lands where it was put.
         laneSpecs(viewContext.mixerId).jog.max,
         clips,
-        waveforms,
+        clipWaves,
         viewContext.msToX,
         accent
       ),
@@ -256,7 +245,7 @@ export function laneSurfaceItem(
   deck: string,
   deckLanes: DeckLanes | undefined,
   clips: Clip[],
-  waveforms: Map<string, TrackWaveform>,
+  clipWaves: Map<Clip, WaveColumns>,
   accent: string,
   highlight: { lane: EditableLaneKey; startMs: number; endMs: number } | null = null
 ): SceneItem {
@@ -273,7 +262,7 @@ export function laneSurfaceItem(
         viewContext.view.start + viewContext.view.duration,
         viewContext.mixerId,
         clips,
-        waveforms,
+        clipWaves,
         accent,
         highlight
       );
@@ -383,8 +372,8 @@ export function masterChromeItem(
   top: number,
   height: number,
   sublanes: MasterSublane[],
-  laneLabel: (key: MasterLaneKey) => string,
-  openLane: MasterLaneKey | null
+  laneLabel: (key: EditableLaneKey) => string,
+  openLane: EditableLaneKey | null
 ): SceneItem {
   return {
     bounds: (viewContext) => ({ x: 0, y: top, w: viewContext.canvasW, h: height }),
@@ -411,7 +400,7 @@ export function masterLaneItem(
   lanes: MasterLanes,
   highlight: { startMs: number; endMs: number } | null = null
 ): SceneItem {
-  const points = lane.key === 'xfader' ? lanes.xfader : lanes.gain;
+  const points = lanes.params[lane.key] ?? [];
   return {
     bounds: (viewContext) => trackRect(viewContext, lane.top, lane.height),
     draw: (ctx, viewContext) =>

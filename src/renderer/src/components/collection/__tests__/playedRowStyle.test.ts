@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import browserSource from '../Browser.vue?raw';
+import { TRACK_ROW_HEIGHT } from '@renderer/utils/rowWindow';
 
 // jsdom does not apply a component's <style>, so a rule that selects nothing is
 // invisible to a mounted test. The stylesheet itself is the subject here.
@@ -44,8 +45,7 @@ describe('a played track reads as used in every list that marks one', () => {
       }))
       .filter(
         ({ selector, body }) =>
-          // Only what a row actually contains: a cell value or a track name.
-          /^\.collection__(meta-value|item-name|td|playlist-num)/.test(selector) &&
+          /^\.collection__(meta-value|td|playlist-num)/.test(selector) &&
           !selector.includes('--played') &&
           /color:\s*var\(--color-text\)/.test(body)
       )
@@ -55,14 +55,6 @@ describe('a played track reads as used in every list that marks one', () => {
       const guarded = styles.includes(`.collection__item--played ${selector}`);
       expect(guarded, `${selector} sets its own colour and overrides the played row`).toBe(true);
     }
-  });
-
-  it('keeps the name rule for the lists that do render a name element', () => {
-    const selectors = selectorsFor('.collection__item--played');
-    const stylesTheName = selectors.some((selector) =>
-      selector.includes('.collection__item--played .collection__item-name')
-    );
-    expect(stylesTheName).toBe(true);
   });
 });
 
@@ -132,5 +124,13 @@ describe('picking a row up and putting it down is animated', () => {
     expect(dragging.slice(0, dragging.indexOf('}'))).not.toContain('transition');
     const plain = styles.slice(styles.indexOf('\n.collection__playlist-track {'));
     expect(plain.slice(0, plain.indexOf('}'))).toContain('transition: opacity');
+  });
+});
+
+describe('a track row is as tall as the row window assumes', () => {
+  it('sizes .collection__row to the height the visible rows are counted in', () => {
+    const styles = browserStyles();
+    const rule = styles.slice(styles.indexOf('.collection__row {'));
+    expect(rule.slice(0, rule.indexOf('}'))).toContain(`height: ${TRACK_ROW_HEIGHT}px`);
   });
 });

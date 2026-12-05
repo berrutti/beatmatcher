@@ -14,15 +14,11 @@ function makeRandom(seed: number): () => number {
 
 const CANVAS_W = 900;
 const VIEW_MS = 60_000;
-const LANE: SublaneLayout = { key: 'filter', top: 100, height: 90 };
+const LANE: SublaneLayout = { key: 'filter/value', top: 100, height: 90 };
 
 function deckLanes(filter: LanePoint[]): DeckLanes {
   return {
-    gain: [],
-    eqLow: [],
-    eqMid: [],
-    eqHigh: [],
-    filter,
+    params: { 'filter/value': filter },
     rate: [],
     rateMin: 0.9,
     rateMax: 1.1,
@@ -82,7 +78,7 @@ function strokesFor(points: LanePoint[], viewStart: number, viewEnd: number): St
     [LANE],
     viewStart,
     viewEnd,
-    'classic-3band',
+    'classic-4band',
     [],
     new Map(),
     '#ffffff'

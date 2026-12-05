@@ -12,7 +12,7 @@ pub use clip_edit::{
     DeleteRange, Edge, MoveResult, TransportBlock, TrimResult, MIN_BLOCK_MS,
 };
 pub use cue::{build_cue_points, CuePoint};
-pub use event::{port_events, SessionCommand, SessionEvent, SessionFile, BMS_VERSION};
+pub use event::{SessionCommand, SessionEvent, SessionFile, BMS_VERSION};
 pub use lane_edit::{
     decimate_steps, delete_filter_active_span, filter_active_at, lane_move_span, lane_spec_for,
     move_filter_active_span, normalize_gesture_samples, original_value_at, rate_lane_spec,
@@ -21,11 +21,12 @@ pub use lane_edit::{
     ResetExtent, EQ_MAX_DB, EQ_MIN_DB, FILTER_DEAD_ZONE, MIN_GESTURE_MS,
 };
 pub use param::{
-    is_fader_gain, jog_settled_fraction, manifest_by_id, resolve_manifest, xfader_gains,
-    FaderCurve, JogRotationSpeed, MixerHeader, MixerManifest, ParamDescriptor, ParamScope,
-    ParamUnit, SlotDescriptor, Taper, XfaderAssign, CLASSIC_3BAND, CLASSIC_3BAND_V2, FADER_GAIN,
-    ISOLATOR_3BAND, ISOLATOR_3BAND_V2, JOG_FILTER_TAU_SEC, JOG_PAUSED_MULTIPLIER,
+    is_fader_gain, jog_settled_fraction, manifest_by_id, param_key, resolve_manifest, xfader_gains,
+    Eq3Voicing, Eq4Voicing, FaderCurve, JogRotationSpeed, MixerHeader, MixerManifest,
+    ParamDescriptor, ParamScope, ParamUnit, SlotDescriptor, Taper, Voicing, XfaderAssign,
+    CLASSIC_3BAND, CLASSIC_4BAND, FADER_GAIN, JOG_FILTER_TAU_SEC, JOG_PAUSED_MULTIPLIER,
     JOG_SCRUB_SEC_PER_TICK_AT_33, JOG_SHIFT_MULTIPLIER, MANIFESTS, REQUIRED_STRIP_ROLES,
+    SEND_AMOUNT,
 };
 pub use sim::{
     build_snapshots, current_beat, event_sim_order, sim_apply_event, sim_pos,
@@ -56,9 +57,11 @@ mod wasm {
         events_json: &str,
         duration_ms: f64,
         pitch_options: &[f64],
+        mixer_id: &str,
     ) -> Result<String, JsError> {
         let events = parse_events(events_json)?;
-        let result = crate::build_timeline(&events, duration_ms, pitch_options);
+        let result =
+            crate::build_timeline(&events, duration_ms, pitch_options, resolve_mixer(mixer_id));
         serde_json::to_string(&result).map_err(|error| JsError::new(&error.to_string()))
     }
 
@@ -114,7 +117,7 @@ mod wasm {
     // A build that dropped a mixer still has to draw a session naming it, so the editor
     // falls back. Rendering audio does not: `resolve_manifest` is strict on that path.
     fn resolve_mixer(id: &str) -> &'static crate::MixerManifest {
-        crate::manifest_by_id(id).unwrap_or(&crate::CLASSIC_3BAND)
+        crate::manifest_by_id(id).unwrap_or(&crate::CLASSIC_4BAND)
     }
 
     /// Rate carries its default range: a caller with a clip-specific one overrides
@@ -122,20 +125,48 @@ mod wasm {
     #[wasm_bindgen(js_name = laneSpecs)]
     pub fn lane_specs(mixer_id: &str) -> String {
         let mixer = resolve_mixer(mixer_id);
-        let map: serde_json::Map<String, serde_json::Value> = crate::EditableLane::ALL
+        let specs: Vec<serde_json::Value> = crate::EditableLane::all(mixer)
             .into_iter()
             .map(|lane| {
                 let spec = crate::lane_spec_for(lane, mixer, None, None);
-                let display = lane.display(mixer);
+                serde_json::json!({
+                    "key": lane.key(),
+                    "scope": lane.scope().id(),
+                    "min": spec.min,
+                    "max": spec.max,
+                    "defaultValue": spec.default_value,
+                    "epsilon": spec.epsilon,
+                    "unit": lane.display(mixer).unit,
+                })
+            })
+            .collect();
+        serde_json::Value::Array(specs).to_string()
+    }
+
+    #[wasm_bindgen(js_name = mixerIds)]
+    pub fn mixer_ids() -> String {
+        let ids: Vec<&str> = crate::MANIFESTS.iter().map(|manifest| manifest.id).collect();
+        serde_json::json!(ids).to_string()
+    }
+
+    fn param_specs(mixer: &'static crate::MixerManifest, scope: crate::ParamScope) -> String {
+        let map: serde_json::Map<String, serde_json::Value> = mixer
+            .slots(scope)
+            .iter()
+            .flat_map(|slot| slot.params.iter().map(move |param| (slot.slot, param)))
+            .map(|(slot, param)| {
                 (
-                    lane.key().to_string(),
+                    crate::param_key(slot, param.id),
                     serde_json::json!({
-                        "key": lane.key(),
-                        "min": spec.min,
-                        "max": spec.max,
-                        "defaultValue": spec.default_value,
-                        "epsilon": spec.epsilon,
-                        "unit": display.unit,
+                        "mixerId": mixer.id,
+                        "scope": scope.id(),
+                        "slot": slot,
+                        "param": param.id,
+                        "min": param.min,
+                        "max": param.max,
+                        "defaultValue": param.default,
+                        "step": param.step,
+                        "unit": param.unit.id(),
                     }),
                 )
             })
@@ -143,30 +174,51 @@ mod wasm {
         serde_json::Value::Object(map).to_string()
     }
 
-    /// A mixer's deck-scope params, keyed `"slot/param"`, so knobs take their range from
-    /// the running manifest. An unknown id falls back to the classic mixer.
+    #[wasm_bindgen(js_name = masterParams)]
+    pub fn master_params(id: &str) -> String {
+        param_specs(resolve_mixer(id), crate::ParamScope::Master)
+    }
+
     #[wasm_bindgen(js_name = mixerParams)]
     pub fn mixer_params(id: &str) -> String {
-        let manifest = resolve_mixer(id);
-        let map: serde_json::Map<String, serde_json::Value> = manifest
-            .strip
-            .iter()
-            .flat_map(|slot| slot.params.iter().map(move |param| (slot.slot, param)))
-            .map(|(slot, param)| {
-                (
-                    format!("{slot}/{}", param.id),
-                    serde_json::json!({
-                        "slot": slot,
-                        "param": param.id,
-                        "min": param.min,
-                        "max": param.max,
-                        "defaultValue": param.default,
-                        "step": param.step,
-                    }),
-                )
-            })
-            .collect();
-        serde_json::Value::Object(map).to_string()
+        param_specs(resolve_mixer(id), crate::ParamScope::Deck)
+    }
+
+    fn descriptor(
+        mixer_id: &str,
+        scope: &str,
+        slot: &str,
+        param: &str,
+    ) -> Result<&'static crate::ParamDescriptor, JsError> {
+        let scope = crate::ParamScope::from_id(scope)
+            .ok_or_else(|| JsError::new(&format!("unknown scope: {scope}")))?;
+        resolve_mixer(mixer_id)
+            .descriptor(scope, slot, param)
+            .ok_or_else(|| JsError::new(&format!("{mixer_id} has no {slot}/{param}")))
+    }
+
+    #[wasm_bindgen(js_name = paramTravel)]
+    pub fn param_travel(
+        mixer_id: &str,
+        scope: &str,
+        slot: &str,
+        param: &str,
+        value: f64,
+    ) -> Result<f64, JsError> {
+        Ok(descriptor(mixer_id, scope, slot, param)?.to_unit_interval(value))
+    }
+
+    /// The mapping a MIDI control goes through, so a knob on screen and one on a
+    /// controller land on the same value.
+    #[wasm_bindgen(js_name = paramAtTravel)]
+    pub fn param_at_travel(
+        mixer_id: &str,
+        scope: &str,
+        slot: &str,
+        param: &str,
+        travel: f64,
+    ) -> Result<f64, JsError> {
+        Ok(descriptor(mixer_id, scope, slot, param)?.from_unit_interval(travel))
     }
 
     #[wasm_bindgen(js_name = bmsVersion)]
@@ -280,23 +332,16 @@ mod wasm {
         serde_json::from_str(points_json).map_err(|error| JsError::new(&error.to_string()))
     }
 
-    fn parse_lane(lane_key: &str) -> Result<crate::EditableLane, JsError> {
-        crate::EditableLane::from_key(lane_key)
-            .ok_or_else(|| JsError::new(&format!("invalid lane: {lane_key}")))
-    }
-
     fn lane_spec(
         lane_key: &str,
         mixer_id: &str,
         rate_min: f64,
         rate_max: f64,
     ) -> Result<crate::LaneSpec, JsError> {
-        Ok(crate::lane_spec_for(
-            parse_lane(lane_key)?,
-            resolve_mixer(mixer_id),
-            Some(rate_min),
-            Some(rate_max),
-        ))
+        let mixer = resolve_mixer(mixer_id);
+        let lane = crate::EditableLane::from_key(lane_key, mixer)
+            .ok_or_else(|| JsError::new(&format!("invalid lane: {lane_key}")))?;
+        Ok(crate::lane_spec_for(lane, mixer, Some(rate_min), Some(rate_max)))
     }
 
     fn events_to_json(events: Vec<crate::SessionEvent>) -> Result<String, JsError> {

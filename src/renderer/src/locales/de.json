@@ -24,7 +24,7 @@
     "savingRecording": "Aufnahme wird gespeichert",
     "hideProgress": "Ausblenden",
     "savingHint": "Läuft im Hintergrund. Die Wiedergabe ist nicht betroffen.",
-    "masterHint": "Master-Lautstärke: Doppelklick zum Zurücksetzen",
+    "masterHint": "Master-Lautstärke. {gesture} zum Zurücksetzen",
     "fourDecks": "4 Decks",
     "twoDecks": "2 Decks",
     "waveforms": "Wellenformen",
@@ -35,11 +35,22 @@
     "notConfigured": "Nicht konfiguriert",
     "channel": "Kan. {n1}-{n2}",
     "cue": "CUE",
-    "cueMixHint": "CUE/MIX: Cue mit Master im Kopfhörer mischen",
+    "cueMixHint": "CUE/MIX: Cue mit Master im Kopfhörer mischen. {gesture} zum Zurücksetzen",
     "mix": "Mix"
   },
   "settings": {
     "title": "Einstellungen",
+    "panes": {
+      "audio": "Audio",
+      "mixer": "Mixer",
+      "decks": "Decks",
+      "control": "Steuerung",
+      "appearance": "Darstellung"
+    },
+    "filter": {
+      "placeholder": "Einstellungen filtern",
+      "noMatch": "Keine Einstellung passt dazu."
+    },
     "close": "Schließen",
     "limiter": {
       "title": "Master-Limiter",
@@ -118,6 +129,12 @@
       "unit": "Decks",
       "hint": "Anzahl aktiver Decks. Wirkt sofort und wird sitzungsübergreifend gespeichert."
     },
+    "mixer": {
+      "title": "EQ",
+      "threeBand": "3 Bänder",
+      "fourBand": "4 Bänder",
+      "hint": "Die 3-Band-Variante hat ein Bass-Shelf, eine Mittenglocke und ein Höhen-Shelf. Die 4-Band-Variante teilt die Mitten und ihre äußeren Bänder regeln bis zur Stille. Die EQ-Regler werden zurückgesetzt; Fader und Filter behalten ihre Position."
+    },
     "language": {
       "title": "Sprache",
       "en": "English",
@@ -168,7 +185,6 @@
     "colBpm": "BPM",
     "colAdded": "Hinzugefügt",
     "colDecks": "Senden an",
-    "colTracks": "Tracks",
     "colArtist": "Künstler",
     "colAlbum": "Album",
     "colAlbumArtist": "Album-Künstler",
@@ -233,7 +249,7 @@
     "ejectTitle": "Track auswerfen",
     "quantizeTitle": "Quantisieren: Cue und Loop am Beatraster ausrichten",
     "quantizeNeedsGrid": "Quantisieren braucht ein Beatraster: zuerst BPM setzen",
-    "pitchHint": "Pitch: Doppelklick zum Zurücksetzen",
+    "pitchHint": "Pitch. {gesture} zum Zurücksetzen",
     "notLoaded": "Track laden",
     "artist": "Künstler:",
     "track": "Track:",
@@ -257,27 +273,42 @@
     "cue": "CUE",
     "cueHint": "CUE umschalten: Leertaste + Zahl",
     "filterToggle": "Filter umschalten",
-    "filterHint": "Filter: Doppelklick zum Zurücksetzen",
-    "eqHint": "EQ: Doppelklick zum Zurücksetzen",
-    "faderHint": "Kanal-Lautstärke: Doppelklick zum Zurücksetzen",
+    "filterHint": "Filter. {gesture} zum Zurücksetzen",
+    "eqHint": "EQ. {gesture} zum Zurücksetzen",
+    "faderHint": "Kanal-Lautstärke. {gesture} zum Zurücksetzen",
     "assignA": "A",
     "assignB": "B",
     "assignHint": "Crossfader zuweisen: A oder B, keins zum Umgehen",
-    "xfaderHint": "Crossfader: Doppelklick zum Zentrieren"
+    "xfaderHint": "Crossfader. {gesture} zum Zentrieren",
+    "reverb": "Hall",
+    "sendHint": "Wie viel dieses Kanals den Hall speist. {gesture} zum Zurücksetzen",
+    "tail": "Länge",
+    "tailRange": "{min}–{max} Sek",
+    "tailHint": "Wie lange der Hall nachklingt. {gesture} zum Zurücksetzen",
+    "resonance": "Resonanz",
+    "resonanceHint": "Filterresonanz, von mild bis wild. {gesture} zum Zurücksetzen"
+  },
+  "resetGesture": {
+    "click": "Klick",
+    "doubleClick": "Doppelklick"
   },
   "session": {
     "dropHint": "Aufgezeichnete Session hier ablegen oder klicken zum Öffnen",
     "noTrackInfo": "Keine Track-Info. Bitte zuerst Tracks im Performance-Modus laden, dann aufnehmen.",
     "lanes": {
-      "gain": "Gain",
-      "filter": "Filter",
+      "fader/gain": "Gain",
+      "send/amount": "Hall",
+      "filter/value": "Filter",
       "rate": "Pitch",
-      "eqLow": "EQ Bass",
-      "eqMid": "EQ Mitten",
-      "eqHigh": "EQ Höhen",
+      "eq/low": "EQ Bass",
+      "eq/lowMid": "EQ Untere Mitten",
+      "eq/highMid": "EQ Obere Mitten",
+      "eq/high": "EQ Höhen",
       "jog": "Jog",
-      "masterGain": "Master",
-      "xfader": "Crossfader"
+      "gain/gain": "Master",
+      "xfader/position": "Crossfader",
+      "filter/resonance": "Resonanz",
+      "reverb/tail": "Länge"
     },
     "rendering": "Wird gerendert...",
     "renderWav": "Als WAV rendern",

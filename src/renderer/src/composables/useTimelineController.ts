@@ -1,6 +1,14 @@
 import { ref } from 'vue';
 import { storageGet, storageSet, STORAGE_KEYS } from '@renderer/utils/storage';
-import { lanesForDeck, lanesForMaster, toggleLane } from '@renderer/utils/laneSelection';
+import {
+  DEFAULT_DECK_LANES,
+  DEFAULT_MASTER_LANES,
+  lanesForDeck,
+  lanesForMaster,
+  lanesOnMixer,
+  toggleLane
+} from '@renderer/utils/laneSelection';
+import { knownLaneKeys, laneKeys } from '@renderer/utils/sessionCore';
 import {
   DEFAULT_WAVEFORM_HEIGHT,
   defaultLaneHeight,
@@ -11,25 +19,15 @@ import {
   type StoredLaneHeights
 } from '@renderer/utils/laneHeights';
 import { useDecksStore } from '@renderer/stores/decks';
-import {
-  DECK_ACCENTS,
-  type DeckId,
-  type DeckLaneKey,
-  type EditableLaneKey
-} from '@renderer/utils/types';
+import { DECK_ACCENTS, type DeckId, type EditableLaneKey } from '@renderer/utils/types';
 import { useSessionEditStore } from '@renderer/stores/sessionEdit';
 import {
   bpmRegionSpanAt,
   mergeSelectionRanges,
   type ClipSelectionRef
 } from '@renderer/utils/timelineLayout';
-import type { Clip, FilterActiveSpan, MasterLaneKey, TransportBlock } from '@renderer/utils/types';
-import {
-  DECK_LANE_KEYS,
-  MASTER_LANE_KEYS,
-  MASTER_ROW_ID,
-  isMasterLaneKey
-} from '@renderer/utils/types';
+import type { Clip, FilterActiveSpan, TransportBlock } from '@renderer/utils/types';
+import { MASTER_ROW_ID } from '@renderer/utils/types';
 import type { BpmContext, Intent } from '@renderer/utils/timelineIntents';
 import type { useTimelineView } from '@renderer/composables/useTimelineView';
 
@@ -49,6 +47,7 @@ export function useTimelineController(opts: {
   getClips: () => Clip[];
   emitSeek: (ms: number) => void;
   requestRender: () => void;
+  getMixerId: () => string;
 }) {
   const decks = useDecksStore();
   const editStore = useSessionEditStore();
@@ -72,25 +71,51 @@ export function useTimelineController(opts: {
   const lanePicker = ref<LanePicker | null>(null);
   const filterMenu = ref<FilterMenu | null>(null);
 
-  function lanesFor(deck: string): DeckLaneKey[] {
-    return lanesForDeck(storedDeckLanes.value, deck);
+  function deckLaneKeys(): EditableLaneKey[] {
+    return laneKeys(opts.getMixerId(), 'deck');
   }
 
-  function masterLanesFor(): MasterLaneKey[] {
-    return lanesForMaster(storedMasterLanes.value);
+  function masterLaneKeys(): EditableLaneKey[] {
+    return laneKeys(opts.getMixerId(), 'master');
+  }
+
+  function lanesFor(deck: string): EditableLaneKey[] {
+    const known = knownLaneKeys(opts.getMixerId(), 'deck');
+    const onMixer = deckLaneKeys();
+    return lanesOnMixer(
+      lanesForDeck(known, storedDeckLanes.value, deck),
+      (lane) => onMixer.includes(lane),
+      DEFAULT_DECK_LANES
+    );
+  }
+
+  function masterLanesFor(): EditableLaneKey[] {
+    const known = knownLaneKeys(opts.getMixerId(), 'master');
+    const onMixer = masterLaneKeys();
+    return lanesOnMixer(
+      lanesForMaster(known, storedMasterLanes.value),
+      (lane) => onMixer.includes(lane),
+      DEFAULT_MASTER_LANES
+    );
   }
 
   // Left open, because a stack is built by toggling several in a row.
-  function toggleMasterLane(lane: MasterLaneKey): void {
-    storedMasterLanes.value = toggleLane(MASTER_LANE_KEYS, masterLanesFor(), lane);
+  function toggleMasterLane(lane: EditableLaneKey): void {
+    const known = knownLaneKeys(opts.getMixerId(), 'master');
+    storedMasterLanes.value = toggleLane(
+      known,
+      lanesForMaster(known, storedMasterLanes.value),
+      lane
+    );
     storageSet(STORAGE_KEYS.sessionMasterLane, storedMasterLanes.value);
     opts.requestRender();
   }
 
-  function toggleDeckLane(deck: string, lane: DeckLaneKey): void {
+  function toggleDeckLane(deck: string, lane: EditableLaneKey): void {
+    const known = knownLaneKeys(opts.getMixerId(), 'deck');
     storedDeckLanes.value = {
       ...storedDeckLanes.value,
-      [deck]: toggleLane(DECK_LANE_KEYS, lanesFor(deck), lane)
+      [deck]: toggleLane(known, lanesForDeck(known, storedDeckLanes.value, deck), lane)
     };
     storageSet(STORAGE_KEYS.sessionDeckLane, storedDeckLanes.value);
     opts.requestRender();
@@ -99,7 +124,7 @@ export function useTimelineController(opts: {
   // Row-agnostic views of the two selections, for a picker that serves both row
   // kinds and should not have to know which one it is looking at.
   function laneKeysForRow(deck: string): readonly EditableLaneKey[] {
-    return deck === MASTER_ROW_ID ? MASTER_LANE_KEYS : DECK_LANE_KEYS;
+    return deck === MASTER_ROW_ID ? masterLaneKeys() : deckLaneKeys();
   }
 
   function lanesForRow(deck: string): readonly EditableLaneKey[] {
@@ -107,11 +132,9 @@ export function useTimelineController(opts: {
   }
 
   function toggleLaneForRow(deck: string, lane: EditableLaneKey): void {
-    if (deck === MASTER_ROW_ID) {
-      if (isMasterLaneKey(lane)) toggleMasterLane(lane);
-      return;
-    }
-    if (!isMasterLaneKey(lane)) toggleDeckLane(deck, lane);
+    if (!laneKeysForRow(deck).includes(lane)) return;
+    if (deck === MASTER_ROW_ID) toggleMasterLane(lane);
+    else toggleDeckLane(deck, lane);
   }
 
   function laneHeightOf(deck: string, lane: EditableLaneKey): number {

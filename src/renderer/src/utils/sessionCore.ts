@@ -27,7 +27,11 @@ import init, {
   faderCurveGain as wasmFaderCurveGain,
   editConstants as wasmEditConstants,
   laneSpecs as wasmLaneSpecs,
-  mixerParams as wasmMixerParams
+  mixerParams as wasmMixerParams,
+  masterParams as wasmMasterParams,
+  mixerIds as wasmMixerIds,
+  paramTravel as wasmParamTravel,
+  paramAtTravel as wasmParamAtTravel
 } from '@core/session_core.js';
 import wasmUrl from '@core/session_core_bg.wasm?url';
 
@@ -66,6 +70,7 @@ export function buildTimeline(
   events: SessionEvent[],
   durationMs: number,
   pitchOptions: readonly number[],
+  mixerId: string,
   nameForPath: (path: string) => string,
   gridForPath: (path: string) => { bpm: number; beatOffsetSec: number } | null
 ): {
@@ -81,7 +86,9 @@ export function buildTimeline(
     deckLanes: Record<string, DeckLanes>;
     masterLanes: MasterLanes;
     deckJog: Record<string, LanePoint[]>;
-  }>(wasmBuildTimeline(JSON.stringify(events), durationMs, new Float64Array(pitchOptions)));
+  }>(
+    wasmBuildTimeline(JSON.stringify(events), durationMs, new Float64Array(pitchOptions), mixerId)
+  );
   return {
     // The grid belongs to the track, not the recording, so it is looked up by path.
     // Recorded values are the fallback for a track missing from the collection.
@@ -172,6 +179,7 @@ export function editConstants(): EditConstants {
 
 export type LaneSpec = {
   key: EditableLaneKey;
+  scope: 'deck' | 'master';
   min: number;
   max: number;
   defaultValue: number;
@@ -179,28 +187,78 @@ export type LaneSpec = {
   unit: LaneUnit;
 };
 
-type LaneUnit = 'db' | 'normalized' | 'bool' | 'ratio' | 'percent';
+type LaneUnit = 'db' | 'normalized' | 'bool' | 'ratio' | 'ms' | 'rate' | 'percent';
 
-const laneSpecCache = new Map<string, Record<EditableLaneKey, LaneSpec>>();
+type MixerLanes = { ordered: LaneSpec[]; byKey: Record<EditableLaneKey, LaneSpec> };
+
+const laneSpecCache = new Map<string, MixerLanes>();
 
 // Keyed by mixer because a lane's range is a property of the manifest the
 // session was recorded on, not of the lane.
-export function laneSpecs(mixerId: string): Record<EditableLaneKey, LaneSpec> {
+function mixerLanes(mixerId: string): MixerLanes {
   const cached = laneSpecCache.get(mixerId);
   if (cached) return cached;
-  const specs = parse<Record<EditableLaneKey, LaneSpec>>(wasmLaneSpecs(mixerId));
-  laneSpecCache.set(mixerId, specs);
-  return specs;
+  const ordered = parse<LaneSpec[]>(wasmLaneSpecs(mixerId));
+  const lanes = { ordered, byKey: Object.fromEntries(ordered.map((spec) => [spec.key, spec])) };
+  laneSpecCache.set(mixerId, lanes);
+  return lanes;
+}
+
+export function laneSpecs(mixerId: string): Record<EditableLaneKey, LaneSpec> {
+  return mixerLanes(mixerId).byKey;
+}
+
+export function laneKeys(mixerId: string, scope: LaneSpec['scope']): EditableLaneKey[] {
+  return mixerLanes(mixerId)
+    .ordered.filter((spec) => spec.scope === scope)
+    .map((spec) => spec.key);
+}
+
+export function knownLaneKeys(mixerId: string, scope: LaneSpec['scope']): EditableLaneKey[] {
+  const elsewhere = mixerIds().flatMap((id) => laneKeys(id, scope));
+  return [...new Set([...laneKeys(mixerId, scope), ...elsewhere])];
+}
+
+export function isLaneKey(mixerId: string, key: unknown): key is EditableLaneKey {
+  return typeof key === 'string' && Object.hasOwn(mixerLanes(mixerId).byKey, key);
 }
 
 export type MixerParamSpec = {
+  mixerId: string;
+  scope: 'deck' | 'master';
   slot: string;
   param: string;
   min: number;
   max: number;
   defaultValue: number;
   step: number;
+  unit: string;
 };
+
+// How `mixerParams` keys its specs, and how the store keys a deck's values, so a
+// param the manifest gained is reachable without anything here naming it.
+export function paramKey(slot: string, param: string): string {
+  return `${slot}/${param}`;
+}
+
+export const FADER_GAIN = paramKey('fader', 'gain');
+export const SEND_AMOUNT = paramKey('send', 'amount');
+export const FILTER_VALUE = paramKey('filter', 'value');
+export const FILTER_ACTIVE = paramKey('filter', 'active');
+
+export function mixerIds(): string[] {
+  return parse<string[]>(wasmMixerIds());
+}
+
+const masterParamCache = new Map<string, Record<string, MixerParamSpec>>();
+
+export function masterParams(mixerId: string): Record<string, MixerParamSpec> {
+  const cached = masterParamCache.get(mixerId);
+  if (cached) return cached;
+  const specs = parse<Record<string, MixerParamSpec>>(wasmMasterParams(mixerId));
+  masterParamCache.set(mixerId, specs);
+  return specs;
+}
 
 const mixerParamCache = new Map<string, Record<string, MixerParamSpec>>();
 
@@ -210,6 +268,14 @@ export function mixerParams(mixerId: string): Record<string, MixerParamSpec> {
   const specs = parse<Record<string, MixerParamSpec>>(wasmMixerParams(mixerId));
   mixerParamCache.set(mixerId, specs);
   return specs;
+}
+
+export function paramTravel(spec: MixerParamSpec, value: number): number {
+  return wasmParamTravel(spec.mixerId, spec.scope, spec.slot, spec.param, value);
+}
+
+export function paramAtTravel(spec: MixerParamSpec, travel: number): number {
+  return wasmParamAtTravel(spec.mixerId, spec.scope, spec.slot, spec.param, travel);
 }
 
 export function moveTransportBlock(

@@ -5,12 +5,17 @@ import type {
   DeckLanes,
   LanePoint,
   EditableLaneKey,
-  MasterLaneKey,
-  DeckLaneKey,
   DeckId
 } from '@renderer/utils/types';
 import { DECK_ACCENTS, DEFAULT_METER } from '@renderer/utils/types';
-import { editConstants, laneSpecs, type LaneSpec } from '@renderer/utils/sessionCore';
+import {
+  editConstants,
+  laneSpecs,
+  paramKey,
+  FADER_GAIN,
+  FILTER_VALUE,
+  type LaneSpec
+} from '@renderer/utils/sessionCore';
 import { jogLaneColumns } from '@renderer/utils/jogLane';
 import { formatMs } from '@renderer/utils/time';
 import { beatLineStep } from '@renderer/utils/beatGrid';
@@ -37,9 +42,6 @@ export const TICK_H = 16;
 export const PADDING = 12;
 export const OVERVIEW_H = 22;
 export const OVERVIEW_GAP = 4;
-
-// The wheel lane has no manifest spec: it plots gestures, not a mixer param.
-type SpecLaneKey = Exclude<DeckLaneKey, 'jog'>;
 
 const BAR_HALF_HEIGHT_FRACTION = 0.45;
 const BEAT_LINE_COLOR = '#ffffff1f';
@@ -149,7 +151,7 @@ const ROW_DIVIDER_LINE_H = 1;
 const ROW_DIVIDER_GAP_COLOR = '#000';
 const ROW_DIVIDER_LINE_COLOR = '#5a5a5a';
 
-export type SublaneLayout = { key: DeckLaneKey; top: number; height: number };
+export type SublaneLayout = { key: EditableLaneKey; top: number; height: number };
 export type RowLayout = {
   deckId: DeckId;
   top: number;
@@ -231,35 +233,28 @@ function sampleRegion(region: WaveformRegion, startSec: number, endSec: number):
   return sum / (endIdx - startIdx + 1);
 }
 
-function drawClipWaveform(
-  ctx: CanvasRenderingContext2D,
+export type WaveColumns = { firstColumn: number; heights: Float32Array };
+
+const NO_COLUMNS: WaveColumns = { firstColumn: 0, heights: new Float32Array() };
+
+export function waveColumns(
   clip: Clip,
   waveform: TrackWaveform | undefined,
-  rectY: number,
-  rectHeight: number,
-  accent: string,
-  msToX: (ms: number) => number
-): void {
-  if (!waveform || waveform.amps.length === 0) return;
+  msToX: (ms: number) => number,
+  canvasWidth: number
+): WaveColumns {
+  if (!waveform || waveform.amps.length === 0) return NO_COLUMNS;
 
   const clipX0 = msToX(clip.sessionStartMs);
   const clipX1 = msToX(clip.sessionEndMs);
-  if (clipX1 - clipX0 < MIN_DRAWABLE_CLIP_WIDTH_PX) return;
-
-  const centerY = rectY + rectHeight / 2;
-  const maxBarHalf = rectHeight * BAR_HALF_HEIGHT_FRACTION;
-  const base = waveform.base;
-
-  ctx.save();
-  ctx.beginPath();
-  ctx.rect(clipX0, rectY, clipX1 - clipX0, rectHeight);
-  ctx.clip();
-  ctx.fillStyle = accent + CLIP_WAVEFORM_BAR_ALPHA;
+  if (clipX1 - clipX0 < MIN_DRAWABLE_CLIP_WIDTH_PX) return NO_COLUMNS;
 
   // Only draw columns inside the visible track area: when zoomed in a clip can
   // be tens of thousands of pixels wide and drawing offscreen columns froze the UI.
-  const visibleLeft = Math.max(LABEL_W, clipX0);
-  const visibleRight = Math.min(ctx.canvas.clientWidth - PADDING, clipX1);
+  const firstColumn = Math.ceil(Math.max(LABEL_W, clipX0));
+  const lastColumn = Math.floor(Math.min(canvasWidth - PADDING, clipX1));
+  const heights = new Float32Array(Math.max(0, lastColumn - firstColumn)).fill(NaN);
+  const base = waveform.base;
 
   for (const seg of clipWaveSegments(clip)) {
     const segX0 = msToX(seg.wallStartMs);
@@ -269,8 +264,8 @@ function drawClipWaveform(
 
     // Whole pixels: a bar at a fractional x spreads over two columns, and where
     // two segments meet that phase jumps and draws a lighter stripe.
-    const from = Math.max(Math.round(segX0), Math.ceil(visibleLeft));
-    const to = Math.min(Math.round(segX0 + segWidth), Math.floor(visibleRight));
+    const from = Math.max(Math.round(segX0), firstColumn);
+    const to = Math.min(Math.round(segX0 + segWidth), lastColumn);
     for (let column = from; column < to; column++) {
       const columnStartSec = seg.trackStartSec + ((column - segX0) / segWidth) * segTrackSpan;
       const columnEndSec = seg.trackStartSec + ((column + 1 - segX0) / segWidth) * segTrackSpan;
@@ -278,11 +273,37 @@ function drawClipWaveform(
         sampleRegion(waveform, columnStartSec, columnEndSec) ??
         (base ? sampleRegion(base, columnStartSec, columnEndSec) : null);
       if (amp === null) continue;
-      const barHeight = Math.max(1, Math.sqrt(amp) * maxBarHalf);
-      ctx.fillRect(column, centerY - barHeight, 1, barHeight * 2);
+      heights[column - firstColumn] = Math.sqrt(amp);
     }
   }
 
+  return { firstColumn, heights };
+}
+
+function drawClipWaveform(
+  ctx: CanvasRenderingContext2D,
+  columns: WaveColumns | undefined,
+  rectY: number,
+  rectHeight: number,
+  accent: string
+): void {
+  if (!columns || columns.heights.length === 0) return;
+  const { firstColumn, heights } = columns;
+
+  const centerY = rectY + rectHeight / 2;
+  const maxBarHalf = rectHeight * BAR_HALF_HEIGHT_FRACTION;
+
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(firstColumn, rectY, heights.length, rectHeight);
+  ctx.clip();
+  ctx.fillStyle = accent + CLIP_WAVEFORM_BAR_ALPHA;
+  for (let index = 0; index < heights.length; index++) {
+    const height = heights[index];
+    if (Number.isNaN(height)) continue;
+    const barHeight = Math.max(1, height * maxBarHalf);
+    ctx.fillRect(firstColumn + index, centerY - barHeight, 1, barHeight * 2);
+  }
   ctx.restore();
 }
 
@@ -557,14 +578,14 @@ const drawFilterLane: LaneDrawer = (ctx, canvasWidth, deckData, lane, view, spec
     ctx.fillRect(spanX, lane.top, spanWidth, lane.height);
   }
 
-  const { min, max, defaultValue } = specs.filter;
+  const { min, max, defaultValue } = specs[FILTER_VALUE];
 
   // Center line marks the bypass position (knob = 0). LPF sweeps below it, HPF above.
   drawLaneCenterLine(ctx, canvasWidth, lane.top, lane.height, min, max, defaultValue);
 
   drawLaneSteps(
     ctx,
-    deckData.filter,
+    deckData.params[FILTER_VALUE] ?? [],
     { ...lane, min, max, defaultValue, defaultBand: editConstants().filterDeadZone },
     FILTER_COLOR,
     view,
@@ -637,35 +658,33 @@ type LaneDrawer = (
   highlight: LaneHighlight
 ) => void;
 
-const SPEC_LANE_COLORS: Record<Exclude<SpecLaneKey, 'filter' | 'rate'>, string> = {
-  gain: GAIN_COLOR,
-  eqLow: EQ_BAND_COLORS_LOW,
-  eqMid: EQ_BAND_COLORS_MID,
-  eqHigh: EQ_BAND_COLORS_HIGH
+const LANE_COLORS: Readonly<Record<EditableLaneKey, string>> = {
+  [FADER_GAIN]: GAIN_COLOR,
+  [paramKey('eq', 'low')]: EQ_BAND_COLORS_LOW,
+  [paramKey('eq', 'lowMid')]: EQ_BAND_COLORS_MID,
+  [paramKey('eq', 'highMid')]: EQ_BAND_COLORS_MID,
+  [paramKey('eq', 'high')]: EQ_BAND_COLORS_HIGH
 };
 
-function specLaneDrawer(key: keyof typeof SPEC_LANE_COLORS): LaneDrawer {
+function specLaneDrawer(key: EditableLaneKey): LaneDrawer {
   return (ctx, _canvasWidth, deckData, lane, view, specs, highlight) => {
     const { min, max, defaultValue } = specs[key];
     drawLaneSteps(
       ctx,
-      deckData[key],
+      deckData.params[key] ?? [],
       { ...lane, min, max, defaultValue, defaultBand: 0 },
-      SPEC_LANE_COLORS[key],
+      LANE_COLORS[key] ?? GAIN_COLOR,
       view,
       highlight
     );
   };
 }
 
-const LANE_DRAWERS: Record<SpecLaneKey, LaneDrawer> = {
-  gain: specLaneDrawer('gain'),
-  filter: drawFilterLane,
-  rate: drawRateLane,
-  eqLow: specLaneDrawer('eqLow'),
-  eqMid: specLaneDrawer('eqMid'),
-  eqHigh: specLaneDrawer('eqHigh')
-};
+function laneDrawer(key: EditableLaneKey): LaneDrawer {
+  if (key === FILTER_VALUE) return drawFilterLane;
+  if (key === 'rate') return drawRateLane;
+  return specLaneDrawer(key);
+}
 
 // One place, so no drawer has to guard its own edges against the lane dividers.
 function withLaneClip(
@@ -688,7 +707,7 @@ function withLaneClip(
 export function drawLaneWaveform(
   ctx: CanvasRenderingContext2D,
   clips: Clip[],
-  waveforms: Map<string, TrackWaveform>,
+  clipWaves: Map<Clip, WaveColumns>,
   msToX: (ms: number) => number,
   top: number,
   height: number
@@ -698,15 +717,7 @@ export function drawLaneWaveform(
   ctx.save();
   ctx.globalAlpha = LANE_WAVEFORM_ALPHA;
   for (const clip of clips) {
-    drawClipWaveform(
-      ctx,
-      clip,
-      waveforms.get(clip.trackPath),
-      top,
-      height,
-      LANE_WAVEFORM_COLOR,
-      msToX
-    );
+    drawClipWaveform(ctx, clipWaves.get(clip), top, height, LANE_WAVEFORM_COLOR);
     // Held to the band the bars fill: a full-height rule in every lane would
     // read as a ruler competing with the curve drawn over it.
     drawClipBeatGrid(ctx, clip, bandTop, bandHalf * 2, msToX);
@@ -724,7 +735,7 @@ export function drawDeckLanes(
   viewEnd: number,
   mixerId: string,
   clips: Clip[],
-  waveforms: Map<string, TrackWaveform>,
+  clipWaves: Map<Clip, WaveColumns>,
   accent: string,
   highlight: { lane: EditableLaneKey; startMs: number; endMs: number } | null = null
 ): void {
@@ -738,7 +749,7 @@ export function drawDeckLanes(
     ctx.fillRect(LABEL_W, top, trackW, height);
     ctx.fillStyle = accent + LANE_TINT_ALPHA;
     ctx.fillRect(LABEL_W, top, trackW, height);
-    drawLaneWaveform(ctx, clips, waveforms, msToX, top, height);
+    drawLaneWaveform(ctx, clips, clipWaves, msToX, top, height);
 
     // Drawn whether or not the lane has data, so an empty one is still bounded.
     ctx.fillStyle = LANE_BORDER_COLOR;
@@ -751,7 +762,7 @@ export function drawDeckLanes(
     // the center stays at the lane's exact middle, keeping the halves symmetric.
     const pad = laneValuePad(height);
     withLaneClip(ctx, top, height, canvasWidth, () =>
-      LANE_DRAWERS[key](
+      laneDrawer(key)(
         ctx,
         canvasWidth,
         deckData,
@@ -818,7 +829,7 @@ export function drawLoadedSpanLabel(
 export function drawClip(
   ctx: CanvasRenderingContext2D,
   clip: Clip,
-  waveform: TrackWaveform | undefined,
+  columns: WaveColumns | undefined,
   rowY: number,
   rowH: number,
   accent: string,
@@ -832,7 +843,7 @@ export function drawClip(
   ctx.fillStyle = accent + CLIP_FILL_ALPHA;
   ctx.fillRect(clipX, clipY, clipWidth, clipHeight);
 
-  drawClipWaveform(ctx, clip, waveform, clipY, clipHeight, accent, msToX);
+  drawClipWaveform(ctx, columns, clipY, clipHeight, accent);
   drawClipBeatGrid(ctx, clip, clipY, clipHeight, msToX);
 
   ctx.strokeStyle = accent + CLIP_STROKE_ALPHA;
@@ -870,7 +881,7 @@ export function drawJogLane(
   xToMs: (x: number) => number,
   scale: number,
   clips: Clip[],
-  waveforms: Map<string, TrackWaveform>,
+  clipWaves: Map<Clip, WaveColumns>,
   msToX: (ms: number) => number,
   accent: string
 ): void {
@@ -879,7 +890,7 @@ export function drawJogLane(
   ctx.fillRect(LABEL_W, laneY, trackW, laneH);
   ctx.fillStyle = accent + LANE_TINT_ALPHA;
   ctx.fillRect(LABEL_W, laneY, trackW, laneH);
-  drawLaneWaveform(ctx, clips, waveforms, msToX, laneY, laneH);
+  drawLaneWaveform(ctx, clips, clipWaves, msToX, laneY, laneH);
   ctx.fillStyle = LANE_BORDER_COLOR;
   ctx.fillRect(LABEL_W, laneY, trackW, JOG_LANE_RULE_H);
 
@@ -975,7 +986,7 @@ export function drawOverview(
 export function drawMasterLane(
   ctx: CanvasRenderingContext2D,
   points: LanePoint[],
-  lane: MasterLaneKey,
+  lane: EditableLaneKey,
   masterTopY: number,
   masterRowH: number,
   canvasWidth: number,
@@ -1068,7 +1079,7 @@ export type DeckRowChrome = {
   solo: boolean;
   deckLabel: string;
   badgeLabel: string;
-  laneLabel: (key: DeckLaneKey) => string;
+  laneLabel: (key: EditableLaneKey) => string;
   badgeAlpha: number;
   openLane: EditableLaneKey | null;
   menuOpen: boolean;
@@ -1148,7 +1159,7 @@ export function drawDeckRowChrome(
   }
 }
 
-export type MasterSublane = { key: MasterLaneKey; top: number; height: number };
+export type MasterSublane = { key: EditableLaneKey; top: number; height: number };
 
 export function drawMasterRowChrome(
   ctx: CanvasRenderingContext2D,
@@ -1156,8 +1167,8 @@ export function drawMasterRowChrome(
   height: number,
   canvasW: number,
   sublanes: MasterSublane[],
-  laneLabel: (key: MasterLaneKey) => string,
-  openLane: MasterLaneKey | null
+  laneLabel: (key: EditableLaneKey) => string,
+  openLane: EditableLaneKey | null
 ): void {
   ctx.fillStyle = MASTER_ROW_BG_COLOR;
   ctx.fillRect(0, top, canvasW, height);

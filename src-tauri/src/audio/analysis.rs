@@ -521,27 +521,36 @@ pub fn detect_bpm(mono: &[f32], sample_rate: u32, bpm_min: f64, bpm_max: f64) ->
     result
 }
 
+fn rms(frames: &[f32]) -> f32 {
+    (frames.iter().map(|&x| x * x).sum::<f32>() / frames.len() as f32).sqrt()
+}
+
 pub fn detect_silence_end(mono: &[f32], sample_rate: u32) -> f64 {
     const THRESHOLD: f32 = 0.01;
     const WINDOW_MS: usize = 50;
+    const ONSET_WINDOW_MS: usize = 1;
     let window_frames = (sample_rate as usize * WINDOW_MS / 1000).max(1);
+    let onset_frames = (sample_rate as usize * ONSET_WINDOW_MS / 1000)
+        .max(1)
+        .min(window_frames);
 
     let mut frame = 0;
     while frame + window_frames <= mono.len() {
-        let rms = (mono[frame..frame + window_frames]
-            .iter()
-            .map(|&x| x * x)
-            .sum::<f32>()
-            / window_frames as f32)
-            .sqrt();
+        let level = rms(&mono[frame..frame + window_frames]);
 
-        if rms > THRESHOLD {
-            let silence_end_secs = frame as f64 / sample_rate as f64;
+        if level > THRESHOLD {
+            // From a window early, because an attack can start inside the window before the
+            // first one that reads loud.
+            let onset = (frame.saturating_sub(window_frames)
+                ..=frame + window_frames - onset_frames)
+                .find(|&start| rms(&mono[start..start + onset_frames]) > THRESHOLD)
+                .unwrap_or(frame);
+            let silence_end_secs = onset as f64 / sample_rate as f64;
             log::info!(
                 "detect_silence_end: audio starts at {:.3}s (frame {}, rms={:.5})",
                 silence_end_secs,
-                frame,
-                rms
+                onset,
+                level
             );
             return silence_end_secs;
         }
@@ -555,6 +564,123 @@ pub fn detect_silence_end(mono: &[f32], sample_rate: u32) -> f64 {
         mono.len()
     );
     0.0
+}
+
+const FIT_HOP: usize = 128;
+const FIT_RANGE_BPM: f64 = 0.6;
+const FIT_STEP_BPM: f64 = 0.002;
+const FIT_PHASE_BINS: usize = 64;
+// A sixteenth of a beat either side of the fold's peak is a kick on the grid, anything further
+// is a hat or a bass note pulling the average off it.
+const FIT_PEAK_WIDTH: f64 = 1.0 / 16.0;
+
+/// How much the kick band rose since the hop before, so a kick reads high and a decay reads zero.
+fn kick_onsets(mono: &[f32], sample_rate: u32) -> Vec<f32> {
+    let mut low_pass = Biquad::low_pass(
+        sample_rate as f32,
+        BPM_LOWPASS_HZ,
+        std::f32::consts::FRAC_1_SQRT_2,
+    );
+    let mut previous: Option<f32> = None;
+    mono.chunks(FIT_HOP)
+        .map(|hop| {
+            let level = (hop
+                .iter()
+                .map(|&sample| {
+                    let low = low_pass.process(sample);
+                    low * low
+                })
+                .sum::<f32>()
+                / hop.len() as f32)
+                .sqrt();
+            let rise = previous.map_or(0.0, |before| (level - before).max(0.0));
+            previous = Some(level);
+            rise
+        })
+        .collect()
+}
+
+fn beat_phase(index: usize, hop_sec: f64, period_sec: f64) -> f64 {
+    (index as f64 * hop_sec / period_sec).fract()
+}
+
+fn fold_peak(onsets: &[f32], hop_sec: f64, period_sec: f64) -> (f64, usize) {
+    let mut bins = [0.0f64; FIT_PHASE_BINS];
+    for (index, &rise) in onsets.iter().enumerate() {
+        if rise == 0.0 {
+            continue;
+        }
+        let bin = (beat_phase(index, hop_sec, period_sec) * FIT_PHASE_BINS as f64) as usize;
+        bins[bin.min(FIT_PHASE_BINS - 1)] += f64::from(rise);
+    }
+    // With its neighbours, so a kick split across a bin edge still counts as one peak.
+    (0..FIT_PHASE_BINS)
+        .map(|bin| {
+            let before = bins[(bin + FIT_PHASE_BINS - 1) % FIT_PHASE_BINS];
+            let after = bins[(bin + 1) % FIT_PHASE_BINS];
+            (before + bins[bin] + after, bin)
+        })
+        .fold((0.0, 0), |best, candidate| {
+            if candidate.0 > best.0 {
+                candidate
+            } else {
+                best
+            }
+        })
+}
+
+fn peak_phase(onsets: &[f32], hop_sec: f64, period_sec: f64, peak_bin: usize) -> f64 {
+    let center = (peak_bin as f64 + 0.5) / FIT_PHASE_BINS as f64;
+    let (mut sine, mut cosine) = (0.0f64, 0.0f64);
+    for (index, &rise) in onsets.iter().enumerate() {
+        if rise == 0.0 {
+            continue;
+        }
+        let phase = beat_phase(index, hop_sec, period_sec);
+        let distance = (phase - center + 0.5).rem_euclid(1.0) - 0.5;
+        if distance.abs() > FIT_PEAK_WIDTH {
+            continue;
+        }
+        let angle = phase * std::f64::consts::TAU;
+        sine += f64::from(rise) * angle.sin();
+        cosine += f64::from(rise) * angle.cos();
+    }
+    if sine == 0.0 && cosine == 0.0 {
+        return center;
+    }
+    (sine.atan2(cosine) / std::f64::consts::TAU).rem_euclid(1.0)
+}
+
+/// The tempo and first beat that put the most kicks on the grid, searched around a guess. A
+/// guess rounded to a tenth drifts audibly across a long mix, and its first beat is only the
+/// first sound.
+pub fn fit_grid(mono: &[f32], sample_rate: u32, bpm: f64, beat_offset_sec: f64) -> (f64, f64) {
+    if sample_rate == 0 || bpm <= 0.0 {
+        return (bpm, beat_offset_sec);
+    }
+    let onsets = kick_onsets(mono, sample_rate);
+    if onsets.iter().all(|&rise| rise == 0.0) {
+        return (bpm, beat_offset_sec);
+    }
+    let hop_sec = FIT_HOP as f64 / sample_rate as f64;
+    let steps = (FIT_RANGE_BPM / FIT_STEP_BPM).round() as i64;
+    let mut best = (f64::MIN, bpm, 0usize);
+    for step in -steps..=steps {
+        let candidate = bpm + step as f64 * FIT_STEP_BPM;
+        let (score, bin) = fold_peak(&onsets, hop_sec, 60.0 / candidate);
+        if score > best.0 {
+            best = (score, candidate, bin);
+        }
+    }
+    let (_, fitted_bpm, peak_bin) = best;
+    let period = 60.0 / fitted_bpm;
+    let phase = peak_phase(&onsets, hop_sec, period, peak_bin);
+    // The fitted beat nearest the guess, so a grid start placed on a downbeat stays on it.
+    let mut offset = (phase + (beat_offset_sec / period - phase).round()) * period;
+    if offset < 0.0 {
+        offset += period;
+    }
+    (fitted_bpm, offset)
 }
 
 #[cfg(test)]
@@ -648,6 +774,52 @@ mod tests {
         let loud = sine_wave(440.0, 44100.0, 44100);
         let result = detect_silence_end(&loud, 44100);
         assert!(result < 0.1, "expected ~0.0s, got {}s", result);
+    }
+
+    #[test]
+    fn fit_grid_finds_a_fractional_tempo_and_the_kick_nearest_the_guess() {
+        let sr = 44100u32;
+        let bpm = 141.37;
+        let first_kick = 0.25;
+        let period = 60.0 / bpm;
+        let kick_frames = (0.08 * sr as f64) as usize;
+        let mut signal = vec![0.0f32; 120 * sr as usize];
+        let mut beat = 0;
+        loop {
+            let start = ((first_kick + beat as f64 * period) * sr as f64).round() as usize;
+            if start + kick_frames >= signal.len() {
+                break;
+            }
+            for (offset, sample) in signal[start..start + kick_frames].iter_mut().enumerate() {
+                let time = offset as f32 / sr as f32;
+                *sample += (2.0 * std::f32::consts::PI * 55.0 * time).sin() * (-time * 40.0).exp();
+            }
+            beat += 1;
+        }
+        let (fitted_bpm, fitted_offset) = fit_grid(&signal, sr, 141.4, 0.2);
+        assert!(
+            (fitted_bpm - bpm).abs() < 0.01,
+            "expected {bpm} BPM, got {fitted_bpm}"
+        );
+        assert!(
+            (fitted_offset - first_kick).abs() < 0.006,
+            "expected the kick at {first_kick}s, got {fitted_offset}s"
+        );
+    }
+
+    #[test]
+    fn detect_silence_end_places_the_start_within_two_milliseconds() {
+        let sr = 44100u32;
+        let start_sec = 0.1234;
+        let start_frame = (start_sec * sr as f64) as usize;
+        let mut signal = vec![0.0f32; sr as usize];
+        let tone = sine_wave(440.0, sr as f32, signal.len() - start_frame);
+        signal[start_frame..].copy_from_slice(&tone);
+        let result = detect_silence_end(&signal, sr);
+        assert!(
+            (result - start_sec).abs() < 0.002,
+            "expected {start_sec}s, got {result}s"
+        );
     }
 
     #[test]

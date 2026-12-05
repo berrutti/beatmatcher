@@ -8,8 +8,6 @@ export type SessionEvent = {
   path?: string;
   sec?: number;
   gain?: number;
-  band?: string;
-  db?: number;
   // On `set_param` events, `value` carries 0/1 for a toggle.
   slot?: string;
   param?: string;
@@ -33,23 +31,7 @@ export type SessionEvent = {
   frame?: number;
 };
 
-// Master-scope lanes have no deck row, so they are excluded from the per-deck
-// picker and offered on the master row instead.
-export const DECK_LANE_KEYS = [
-  'gain',
-  'filter',
-  'rate',
-  'eqLow',
-  'eqMid',
-  'eqHigh',
-  'jog'
-] as const;
-export const MASTER_LANE_KEYS = ['masterGain', 'xfader'] as const;
-export const ALL_LANE_KEYS = [...DECK_LANE_KEYS, ...MASTER_LANE_KEYS] as const;
-
-export type DeckLaneKey = (typeof DECK_LANE_KEYS)[number];
-
-export type MasterLaneKey = (typeof MASTER_LANE_KEYS)[number];
+export type EditableLaneKey = string;
 
 export type DeckId = 'A' | 'B' | 'C' | 'D' | 'E'; // Deck E is a special deck for Edit view
 
@@ -70,16 +52,6 @@ export const DEFAULT_METER: Meter = { beatsPerBar: 4, barsPerPhrase: 4 };
 
 // Stands where a deck id goes, so a hit or a lane pick can name the master row.
 export const MASTER_ROW_ID = 'master';
-
-export function isMasterLaneKey(key: string): key is MasterLaneKey {
-  return MASTER_LANE_KEYS.some((master) => master === key);
-}
-
-export type EditableLaneKey = (typeof ALL_LANE_KEYS)[number];
-
-export function isEditableLaneKey(key: unknown): key is EditableLaneKey {
-  return typeof key === 'string' && ALL_LANE_KEYS.some((lane) => lane === key);
-}
 
 // Derived from buildClips output, so every field reflects what the listener
 // actually heard. Loop iterations always move as a whole.
@@ -133,11 +105,7 @@ export type LanePoint = { ms: number; value: number };
 export type FilterActiveSpan = { startMs: number; endMs: number };
 
 export type DeckLanes = {
-  gain: LanePoint[];
-  eqLow: LanePoint[];
-  eqMid: LanePoint[];
-  eqHigh: LanePoint[];
-  filter: LanePoint[];
+  params: Record<EditableLaneKey, LanePoint[]>;
   rate: LanePoint[];
   rateMin: number;
   rateMax: number;
@@ -145,9 +113,7 @@ export type DeckLanes = {
 };
 
 export type MasterLanes = {
-  gain: LanePoint[];
-  // Empty for a session recorded on a mixer with no crossfader.
-  xfader: LanePoint[];
+  params: Record<EditableLaneKey, LanePoint[]>;
 };
 
 export type Recoverable = {

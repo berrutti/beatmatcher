@@ -1,0 +1,16 @@
+{
+  "label": "June 2026",
+  "capturedAt": "2026-06-01T20:59:00.000Z",
+  "shots": {
+    "performance": {
+      "file": "performance.png",
+      "width": 2944,
+      "height": 1754,
+      "regions": {
+        "deck": [0.039, 0.111, 0.291, 0.388],
+        "mixer": [0.331, 0.111, 0.337, 0.421],
+        "waveforms": [0.333, 0.536, 0.333, 0.355]
+      }
+    }
+  }
+}

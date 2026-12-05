@@ -8,6 +8,7 @@ import {
   spliceLaneEvents as coreSpliceLaneEvents,
   type LaneSpec
 } from '@renderer/utils/sessionCore';
+import { formatDurationMs, formatQ } from '@renderer/utils/paramDisplay';
 
 // Rate is the one lane whose range depends on the loaded track, not the lane.
 export function laneSpecFor(
@@ -61,10 +62,14 @@ export function formatLaneValue(spec: LaneSpec, value: number): string {
   switch (spec.unit) {
     case 'db':
       return `${value > 0 ? '+' : ''}${value.toFixed(1)} dB`;
-    case 'ratio': {
+    case 'rate': {
       const pct = (value - 1) * 100;
       return `${pct > 0 ? '+' : ''}${pct.toFixed(1)}%`;
     }
+    case 'ratio':
+      return formatQ(value);
+    case 'ms':
+      return formatDurationMs(value);
     case 'bool':
       return value === 0 ? 'off' : 'on';
     case 'normalized':
